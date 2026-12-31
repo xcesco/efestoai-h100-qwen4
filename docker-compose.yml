@@ -50,12 +50,17 @@ services:
     cap_drop: [ALL]
     read_only: true
     tmpfs:
-      - /tmp
-      - /events
-      - /feed
-      - /runs
-      - /web/efesto
-      - /tls
+      # mode=1777: the container runs as the installer uid:gid (never
+      # root). Docker's bare tmpfs is root:root mode=755, so every
+      # writing child (openssl cert in /tls, nginx pid+temp in /tmp,
+      # engine events, probe/feed log, hub runs, live.json) would fail
+      # to write and the supervisor would crash-loop.
+      - /tmp:mode=1777
+      - /events:mode=1777
+      - /feed:mode=1777
+      - /runs:mode=1777
+      - /web/efesto:mode=1777
+      - /tls:mode=1777
     ports:
       # host bind : host port : container-internal gateway port (8000).
       - "${EFESTOAI_BIND:-0.0.0.0}:${EFESTOAI_PORT:-8000}:8000"

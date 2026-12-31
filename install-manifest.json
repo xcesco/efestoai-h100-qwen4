@@ -6,7 +6,7 @@
   "generator": "1.0.0 release campaign (manual: huggingface/manifest.json + Docker Hub push + docker manifest inspect)",
   "stable": "1.0.0",
   "compose_file": "deploy/docker-compose.yml",
-  "compose_sha256": "dcbf3b8efd23490756a7f7e3284655fc23b3ed0cbe6d1c294393219e24b0799d",
+  "compose_sha256": "6cb0a308508173bcc0c19932e163f096397569d25a1c52184c0c99d667db3cae",
   "prerequisites": {
     "arch": ["x86_64"],
     "os": "linux",
