@@ -391,12 +391,16 @@ load_state() {
     return 0
 }
 
+# have_tty — /dev/tty exists as a device node even without a controlling
+# terminal (nohup, cron, CI): test openability, not existence.
+have_tty() { (exec 9<>/dev/tty) 2>/dev/null; }
+
 # prompt <var> <question> <default> — tty prompt; empty answer keeps default.
 # With `curl | bash` stdin is the script: prompts read /dev/tty when present.
 prompt() {
     local __var="$1" __q="$2" __d="$3" __reply=""
     [ "$NONINTERACTIVE" = 1 ] && { printf -v "$__var" '%s' "$__d"; return 0; }
-    if [ -e /dev/tty ]; then
+    if have_tty; then
         printf '%s [%s]: ' "$__q" "$__d" > /dev/tty
         IFS= read -r __reply < /dev/tty || __reply=""
     fi
@@ -408,7 +412,7 @@ confirm() { # <question> <default-yn> — tty confirmation
     local __q="$1" __d="$2" __reply=""
     [ "$ASSUME_YES" = 1 ] && return 0
     [ "$NONINTERACTIVE" = 1 ] && { [ "$__d" = y ] && return 0 || return 1; }
-    if [ -e /dev/tty ]; then
+    if have_tty; then
         printf '%s [Y/n]: ' "$__q" > /dev/tty
         IFS= read -r __reply < /dev/tty || __reply=""
     fi
@@ -728,7 +732,7 @@ resolve_token() {
         # Existing install: preserve the key (read from disk, never logged).
         CFG_TOKEN="$(head -1 "$key_file" | tr -d '[:space:]')"
         CFG_TOKEN_SOURCE="preserved"
-    elif [ -e /dev/tty ] && [ "$NONINTERACTIVE" != 1 ]; then
+    elif have_tty && [ "$NONINTERACTIVE" != 1 ]; then
         printf 'API token (Enter = generate a 256-bit key): ' > /dev/tty
         IFS= read -r CFG_TOKEN < /dev/tty || CFG_TOKEN=""
         if [ -n "$CFG_TOKEN" ]; then CFG_TOKEN_SOURCE="tty"; else
@@ -1222,7 +1226,7 @@ main() {
     smoke
 
     # One-time key display (generated keys only, tty only).
-    if [ "$CFG_TOKEN_SOURCE" = "generated" ] && [ -e /dev/tty ]; then
+    if [ "$CFG_TOKEN_SOURCE" = "generated" ] && have_tty; then
         printf '\nAPI token (shown ONCE — also in %s/api-key):\n  %s\n\n' "$CFG_SECRETS_DIR" "$CFG_TOKEN" > /dev/tty
     fi
 
