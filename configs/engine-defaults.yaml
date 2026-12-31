@@ -1,0 +1,79 @@
+# EfestoAI H100 Qwen4 — validated production profile (documentation artifact)
+#
+# This file DOCUMENTS the validated preset; it is not read at runtime.
+# Runtime source of truth: .env (installer-managed) + docker-compose.yml +
+# install-manifest.json. The engine invocation is built by
+# scripts/container-entrypoint.sh from the PERENCE_* / EFESTOAI_* env vars.
+#
+# Reference node: 1x NVIDIA H100 NVL 96 GB, driver 580.178.04 (CUDA 13),
+# Xeon Gold 6548N, 503 GB RAM. Measured 2026-12-31 (unified stack, then
+# distribution build).
+
+product: efestoai-h100-qwen4
+release: 1.0.0
+platform:
+  arch: linux/amd64          # H100-only distribution; installer refuses others
+  gpu: "NVIDIA H100 NVL 96 GB | SXM 80 GB | PCIe 80 GB (Hopper sm_90a)"
+  driver_min: "R580 (CUDA 13)"
+  cuda_runtime: 13.0.2
+
+checkpoint:
+  repo: EfestoAI/Qwen4-35B-A3B-H8-FP8-DFlash2
+  revision: 7cd460fbdcea06aad6ab7e54583e5f2d721c9a97
+  format: PRCH8F01           # H8: FP8 E4M3 target + BF16 residual + fp32 scales
+  files:
+    qwen.h8: 78725283840     # magic PRCH8F01 (installer verifies)
+    tokenizer/tiktoken.model: 4827458
+    tokenizer/tokenizer_config.json: 7334
+
+engine:                       # scripts/container-entrypoint.sh -> engine.sh
+  binary: /opt/perence-h100
+  upstream: "PcificLtd/perence @ a2c1e654cbb68da42ed0721670a873b5ea37ed44"
+  patches: patches/h100-nvl/  # 0001 accept H100 NVL; 0002 --served-name alias
+  served_name: qwen4          # --served-name (every API surface)
+  host: 127.0.0.1             # engine binds loopback only; gateway publishes
+  port: 18000
+  slots: 4                    # parallel KV contexts (validated default)
+  capacity: 1048576           # TOTAL paged-KV pool (shared by all slots)
+  kv_dtype: fp8               # E4M3 (bf16 available)
+  draft: auto                 # DFlash2 integrated in the H8 checkpoint
+  timings: true
+
+kv_geometry:                  # engine cache.rs (PAGE=256, LIMIT=2^20)
+  page: 256
+  limit: 1048576
+  semantics: >
+    --capacity N is the TOTAL paged-KV pool (capacity/PAGE pages, shared by
+    all slots — Pool::reserve; Hopper adds a 64-page speculative tail when
+    capacity==LIMIT && slots>1) AND the per-request context limit
+    (max_seq_len). Fair-share per slot with all slots busy = N/slots
+    (1048576/4 = 262144 tokens). Validation: slots 1..=256; capacity a
+    multiple of 256 in [slots*256, 1048576].
+  vram_gib_measured:
+    weights: 36.03
+    kv_slots4_capacity1048576_fp8: 10.33
+    index: 0.63
+    total_reserved: 47        # fits H100 NVL 96 GB and 80 GB SXM/PCIe
+  host_ram_note: >
+    The PLE n-gram table (38.15 GiB) is host-resident (mmap), NOT copied to
+    VRAM. Minimum 48 GiB RAM recommended (reference node: 503 GB).
+
+gateway:                      # scripts/gateway/* (nginx + auth + monitoring)
+  published_port: 8000        # TLS, self-signed (generated at container start)
+  bind_default: 0.0.0.0       # API key mandatory on /v1/ and /ui/
+  health: /health             # unauthenticated (probe/liveness)
+  auth: Bearer token          # secrets/api-key 0600, hot-reloaded (TOKEN_FILE)
+  console: /ui/               # PerenceUI + EfestoAI live panel (node h100-nvl)
+  endpoints:
+    openai: "/v1/models, /v1/chat/completions (streaming, usage, tools, images, enable_thinking)"
+    not_provided: "/v1/completions, /v1/messages, /v1/responses -> 404 (documented)"
+
+security:
+  read_only_rootfs: true
+  tmpfs: [/tmp, /events, /feed, /runs, /web/efesto, /tls]
+  no_new_privileges: true
+  cap_drop: [ALL]
+  user: "<installer uid:gid>"  # so the 0600 API key is readable
+  secrets_mount: /run/secrets:ro
+  models_mount: /models:ro
+  log_rotation: 20m x 3
