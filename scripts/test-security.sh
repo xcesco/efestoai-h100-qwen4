@@ -62,11 +62,13 @@ if docker inspect "$CONTAINER" >/dev/null 2>&1; then
     tc_eq "container: read_only rootfs" true "$ro"
     nnp="$(docker inspect -f '{{range .HostConfig.SecurityOpt}}{{.}}{{"\n"}}{{end}}' "$CONTAINER" | grep -c 'no-new-privileges' || true)"
     tc_gt "container: no-new-privileges set" 1 "$nnp"
-    capdrop="$(docker inspect -f '{{json .HostConfig.CapDrop}}' "$CONTAINER")"
-    tc_has "container: cap_drop ALL" "ALL" "$capdrop"
+    # tc_has/tc_lacks take FILE arguments (contract in test-common.sh).
+    docker inspect -f '{{json .HostConfig.CapDrop}}' "$CONTAINER" > "$TC_TMPDIR/capdrop.txt"
+    tc_has "container: cap_drop ALL" "ALL" "$TC_TMPDIR/capdrop.txt"
     # Secrets mounted read-only.
-    mounts="$(docker inspect -f '{{range .Mounts}}{{.Destination}}:{{.RO}} {{end}}' "$CONTAINER")"
-    tc_has "container: /run/secrets mounted ro" "/run/secrets:true" "$mounts"
+    docker inspect -f '{{range .Mounts}}{{.Destination}}:{{.RO}} {{end}}' "$CONTAINER" \
+        > "$TC_TMPDIR/mounts.txt"
+    tc_has "container: /run/secrets mounted ro" "/run/secrets:true" "$TC_TMPDIR/mounts.txt"
     # Key never leaks into inspect (env/cmd) nor recent logs.
     insp="$(docker inspect "$CONTAINER")"
     tc_lacks "container: api key absent from docker inspect" "$TC_KEY" <(printf '%s' "$insp")
