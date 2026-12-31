@@ -69,8 +69,9 @@ for j in install-manifest.json huggingface/manifest.json \
 done
 [ "$json_fail" = 0 ] && ok "JSON artifacts parse"
 
-# 5. pins.
-if ./scripts/verify-pins.sh >/tmp/efestoai-ci-pins.log 2>&1; then
+# 5. pins (pre-push tolerance: the image digest placeholder is expected
+#    until the Docker Hub push; the strict gate is `make verify-pins`).
+if ./scripts/verify-pins.sh --allow-pending >/tmp/efestoai-ci-pins.log 2>&1; then
     ok "verify-pins"
 else
     bad "verify-pins (see /tmp/efestoai-ci-pins.log)"

@@ -7,15 +7,32 @@
 #      --check, in filename order).
 #   3. install.sh MANIFEST_SHA256 == sha256(install-manifest.json).
 #   4. install-manifest.json compose_sha256 == sha256(deploy/docker-compose.yml).
-#   5. image_digest is a full sha256 (or the documented PIN placeholder).
+#   5. image_digest is a full sha256 (or the documented PIN placeholder —
+#      tolerated only with --allow-pending, i.e. pre-push builds).
 #   6. Dockerfile base-image ARG digests are full sha256 strings; with
 #      --remote, `docker manifest inspect` verifies them against the registry.
 # Exit 0 when every pin agrees; 1 on the first mismatch (message on stderr).
+# verify-pins.sh [--remote] [--allow-pending]
+#
+#   --remote         also check the base-image digests against the registry
+#   --allow-pending  tolerate the pre-push image_digest placeholder
+#                    (PIN-IMAGE-DIGEST): `make build` uses it, because the
+#                    remote digest only exists after the Docker Hub push;
+#                    the strict gate (`make verify-pins`, release step 3)
+#                    does not.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 PASS=0; FAIL=0
+REMOTE=0; ALLOW_PENDING=0
+for arg in "$@"; do
+    case "$arg" in
+        --remote) REMOTE=1 ;;
+        --allow-pending) ALLOW_PENDING=1 ;;
+        *) printf 'ERROR: unknown option: %s\n' "$arg" >&2; exit 2 ;;
+    esac
+done
 ok()   { printf '[OK]   %s\n' "$1"; PASS=$((PASS+1)); }
 bad()  { printf '[FAIL] %s\n' "$1" >&2; FAIL=$((FAIL+1)); }
 
@@ -77,7 +94,12 @@ fi
 # --- 5. image digest ------------------------------------------------------------
 digest="$(trim "$(sed -n 's/"image_digest": "\([^"]*\)"/\1/p' install-manifest.json | head -1)")"
 case "$digest" in
-    sha256:PIN-IMAGE-DIGEST) bad "manifest image_digest still PIN-IMAGE-DIGEST (push + pin at release)" ;;
+    sha256:PIN-IMAGE-DIGEST)
+        if [ "$ALLOW_PENDING" = 1 ]; then
+            ok "manifest image_digest: pre-push placeholder (pin at release; strict gate without --allow-pending)"
+        else
+            bad "manifest image_digest still PIN-IMAGE-DIGEST (push + pin at release)"
+        fi ;;
     *) if is_sha256 "$digest"; then ok "manifest image_digest is a full sha256 (${digest:7:12})"
        else bad "manifest image_digest malformed: $digest"; fi ;;
 esac
@@ -91,7 +113,7 @@ for arg in CUDA_DEVEL_DIGEST CUDA_RUNTIME_DIGEST NODE_IMAGE_DIGEST; do
         bad "Dockerfile ARG $arg malformed: ${v:-<missing>}"
     fi
 done
-if [ "${1:-}" = "--remote" ] && command -v docker >/dev/null 2>&1; then
+if [ "$REMOTE" = 1 ] && command -v docker >/dev/null 2>&1; then
     for pair in \
         "nvidia/cuda:13.0.2-devel-ubuntu22.04 $(sed -n 's/^ARG CUDA_DEVEL_DIGEST=\(sha256:[0-9a-f]*\).*$/\1/p' Dockerfile | head -1)" \
         "nvidia/cuda:13.0.2-runtime-ubuntu22.04 $(sed -n 's/^ARG CUDA_RUNTIME_DIGEST=\(sha256:[0-9a-f]*\).*$/\1/p' Dockerfile | head -1)" \
