@@ -12,7 +12,7 @@
     "provider": "huggingface",
     "repo_id": "EfestoAI/Qwen4-35B-A3B-H8-FP8-DFlash2",
     "type": "model",
-    "visibility": "private until EfestoAI approval"
+    "visibility": "public (EfestoAI approval, 2026-12-31)"
   },
   "base_model": {
     "repo_id": "Qwen/Qwen4-35B-A3B",

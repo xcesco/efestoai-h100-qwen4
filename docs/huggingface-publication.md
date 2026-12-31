@@ -12,10 +12,11 @@ transfer del checkpoint sulla workstation, nessuna ricopia dei 79 GB.
 |---|---|
 | Repo | <https://huggingface.co/EfestoAI/Qwen4-35B-A3B-H8-FP8-DFlash2> |
 | Tipo | `model` (creato da `hf repos create --type model --private --exist-ok`) |
-| Visibilità | **private** (in attesa di approvazione EfestoAI per il public) |
-| Revisione pubblicata | `main` @ `6fc357198d8f0d33644b820f17f7903885b1aa2a` |
+| Visibilità | **public** (creato private; reso pubblico su approvazione EfestoAI, 2026-12-31) |
+| Revisione pubblicata | `main` @ `7cd460fbdcea06aad6ab7e54583e5f2d721c9a97` |
 | Commit 1 | `2bd16152ac3606910ca14b9a4d877db2f269a4ff` — `qwen.h8` |
 | Commit 2 | `6fc357198d8f0d33644b820f17f7903885b1aa2a` — documentation + tokenizer |
+| Commit 3 | `7cd460fbdcea06aad6ab7e54583e5f2d721c9a97` — sync manifest.json + SHA256SUMS (visibilità public) |
 | Durata totale upload | **607 s ≈ 10 min 7 s** (staging + 2 commit + verification inclusa nella finestra misurata) |
 | Token | `efestoai-model-publisher` (fine-grained, scope org `EfestoAI` esteso dall'utente); **non revocato** |
 
@@ -29,7 +30,7 @@ transfer del checkpoint sulla workstation, nessuna ricopia dei 79 GB.
 | `README.md` | 11,786 | git | sha256 raw = locale (`22561d14…`) ✓ |
 | `LICENSE` | 11,544 | git | size ✓ (Apache-2.0, copia dal source) |
 | `NOTICE.md` | 2,158 | git | size ✓ |
-| `manifest.json` | 5,386 | git | JSON valido, size ✓ |
+| `manifest.json` | 5,393 | git | JSON valido, size ✓ |
 | `SHA256SUMS` | 569 | git | sha256 raw = locale (`869df7d6…`) ✓ |
 | `.gitattributes` | 1,563 | git | **auto-generato dal CLI `hf`** (pattern LFS standard + `qwen.h8 filter=lfs`) |
 
@@ -82,6 +83,7 @@ nessun token nel repo, negli history git, negli script o nei log.
 
 ## 7. Operazioni rimanenti
 
-- [ ] **Approvazione utente** → resa pubblica (`hf repos edit … --public` o UI).
+- [x] **Approvazione utente** → resa pubblica il 2026-12-31 (`hf repos settings … --public`;
+      manifest.json + SHA256SUMS sincronizzati con il nuovo stato, commit `7cd460f`).
 - [ ] (Opzionale) test eseguito su H100 SXM/PCIe per chiudere la portabilità dinamica.
 - [ ] Push del repository GitHub (`git push -u origin main`) — remote vuoto, in attesa.
