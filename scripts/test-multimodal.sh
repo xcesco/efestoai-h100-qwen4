@@ -40,6 +40,7 @@ tc_payload "$TC_TMPDIR/vision.json" "{
     {'type': 'image_url', 'image_url': {'url': '$DATA_URL'}},
   ]}],
   'max_tokens': 48, 'temperature': 0, 'stream': False,
+  'enable_thinking': False,
 }"
 tc_request POST /v1/chat/completions "$TC_TMPDIR/vision.json" 300 auth
 tc_eq "vision: 200 with image_url part" 200 "$TC_HTTP"
