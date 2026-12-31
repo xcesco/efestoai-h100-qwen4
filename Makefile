@@ -35,6 +35,7 @@ build: ## Build the Docker image (pins verified first; OCI metadata from the che
 		--build-arg BUILD_SHA="$$(git rev-parse HEAD 2>/dev/null || echo unknown)" \
 		--build-arg BUILD_DATE="$$(date -u +%FT%TZ)" \
 		--build-arg TARGET_CPU="$${TARGET_CPU:-x86-64-v3}" \
+		--build-arg PERENCE_SHA="$$(git -C upstream/perence rev-parse HEAD 2>/dev/null || echo unknown)" \
 		-t "$${EFESTOAI_IMAGE:-xcesco/efestoai-h100-qwen4:runtime}" \
 		-t xcesco/efestoai-h100-qwen4:runtime .
 
