@@ -118,7 +118,7 @@
   },
   "hardware": {
     "target": "NVIDIA H100 (NVL, SXM, PCIe) — Hopper sm_90a",
-    "tested_on": "1x NVIDIA H100 NVL 96 GB (insielgpu01), driver 580.178.04",
+    "tested_on": "1x NVIDIA H100 NVL 96 GB, driver 580.178.04",
     "vram_reserved_gib_measured": 47,
     "vram_breakdown_gib": { "weights": 36.03, "kv_cache": 10.33, "index": 0.63 },
     "host_ram_recommended_gib": 48,

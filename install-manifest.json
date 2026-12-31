@@ -63,7 +63,7 @@
         "headroom_gib": 10,
         "min_free_gib": "PIN-MIN-FREE"
       },
-      "notes": "First published release. Served model name 'qwen4' in every API surface (patch 0002). Validated baseline preset: slots 4, capacity 1048576 (shared KV pool; 262144 tokens/slot fair-share), KV fp8 E4M3, DFlash2 auto. Reference measurement: insielgpu01 H100 NVL, driver 580.178.04."
+      "notes": "First published release. Served model name 'qwen4' in every API surface (patch 0002). Validated baseline preset: slots 4, capacity 1048576 (shared KV pool; 262144 tokens/slot fair-share), KV fp8 E4M3, DFlash2 auto. Reference measurement: 1x NVIDIA H100 NVL 96 GB, driver 580.178.04."
     }
   },
   "kv_geometry": {
