@@ -1,0 +1,13 @@
+# Checkpoint weights (never committed; published on Hugging Face only)
+*.h8
+*.partial
+
+# Credentials (temporary tokens, never committed)
+*.token
+.token
+hf-token*
+
+# Temporary files
+tmp/
+*.log
+__pycache__/

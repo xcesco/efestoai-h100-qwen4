@@ -1,0 +1,145 @@
+{
+  "schema": "efestoai-hf-publication-manifest",
+  "manifest_version": "1.0.0",
+  "generated": "2026-12-31",
+  "model": {
+    "name": "Qwen4-35B-A3B-H8-FP8-DFlash2",
+    "display_name": "Qwen4-35B-A3B H8 FP8 DFlash2 for NVIDIA H100",
+    "served_model_name": "Qwen4-35B-A3B-FP8",
+    "pipeline_tag": "image-text-to-text"
+  },
+  "repository": {
+    "provider": "huggingface",
+    "repo_id": "EfestoAI/Qwen4-35B-A3B-H8-FP8-DFlash2",
+    "type": "model",
+    "visibility": "private until EfestoAI approval"
+  },
+  "base_model": {
+    "repo_id": "Qwen/Qwen4-35B-A3B",
+    "url": "https://huggingface.co/Qwen/Qwen4-35B-A3B",
+    "revision": "c93e56b88723044caa5fb44d752795e41f7a0cc8",
+    "license": "Apache-2.0",
+    "architecture": "Qwen4MoeForConditionalGeneration",
+    "parameters": "35B total / 3B active per token, plus 20B n-gram embedding and 2B MTP (MTP not included in this package)"
+  },
+  "drafter": {
+    "repo_id": "RadixArk/Qwen4-35B-A3B-Dflash2",
+    "url": "https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2",
+    "revision": "162f0a55c9d0649a91eaf7d4514df15f6c5c95c8",
+    "license": "Apache-2.0",
+    "name": "DFlash2",
+    "parameters": 395158784,
+    "precision": "bf16",
+    "tensors": 81,
+    "integrated_in_checkpoint": true,
+    "verification": "81/81 tensors byte-identical to the upstream checkpoint"
+  },
+  "engine": {
+    "name": "Perence",
+    "url": "https://github.com/PcificLtd/perence",
+    "revision": "a2c1e654cbb68da42ed0721670a873b5ea37ed44",
+    "license": "MIT",
+    "binaries": ["perence-h100", "h100-pack"],
+    "build": "RUSTFLAGS=\"-C target-cpu=native\" cargo build --release --locked -p perence-h100 --features hopper --bins",
+    "target_arch": "sm_90a"
+  },
+  "checkpoint": {
+    "file": "qwen.h8",
+    "format": "PRCH8F01",
+    "format_name": "H8 native package (Perence)",
+    "is_safetensors": false,
+    "bytes": 78725283840,
+    "gib": 73.32,
+    "tensors": 1720,
+    "sha256": "46f17c5aeabe6b15f25a3e13b814420a302073cac2a71a68c0d7083ca37951d9",
+    "payload_verification": "h100-pack --verify (SHA-256 Merkle digest of 8 MiB blocks) passed"
+  },
+  "quantization": {
+    "weights": {
+      "type": "fp8-e4m3-per-output-row",
+      "scales": "fp32-per-output-row",
+      "scale_formula": "max(peak / 448, 1 ulp of fp8-e4m3)",
+      "quantized_tensors": 331,
+      "quantized_components": [
+        "mlp.experts.gate_up_proj",
+        "mlp.experts.down_proj",
+        "mlp.shared_expert.gate_proj.weight",
+        "mlp.shared_expert.up_proj.weight",
+        "mlp.shared_expert.down_proj.weight",
+        "self_attn.q_proj.weight",
+        "self_attn.k_proj.weight",
+        "self_attn.v_proj.weight",
+        "self_attn.o_proj.weight",
+        "linear_attn.in_proj_qkv.weight",
+        "linear_attn.in_proj_z.weight",
+        "linear_attn.out_proj.weight",
+        "lm_head.weight"
+      ]
+    },
+    "bf16_components": [
+      "embed_tokens",
+      "norms",
+      "routers_and_gates",
+      "attention_convolutions_and_states",
+      "vision_tower (333 tensors)",
+      "dflash2_drafter (81 tensors)",
+      "ple_ngram_table (1 tensor, 38.15 GiB)"
+    ],
+    "kv_cache": "fp8-e4m3 (runtime configuration; bf16 optional via --kv-dtype)",
+    "accumulation": "fp32",
+    "excluded_from_source": ["mtp_layers"]
+  },
+  "components_integrated": [
+    "target-language-model-fp8",
+    "target-bf16-residual",
+    "fp32-quantization-scales",
+    "ple-ngram-table-bf16",
+    "ple-metadata-i64",
+    "dflash2-drafter-bf16",
+    "vision-tower-bf16"
+  ],
+  "tokenizer": {
+    "directory": "tokenizer/",
+    "chat_template": "built into the Perence engine (Qwen4ChatEncoder)",
+    "files": [
+      {
+        "path": "tokenizer/tiktoken.model",
+        "bytes": 4827458,
+        "sha256": "0962a705e31bbe4a227efd28017240ad97378a5aeb16ea0fa0b818048dda7315",
+        "origin": "Qwen/Qwen4-35B-A3B@c93e56b8"
+      },
+      {
+        "path": "tokenizer/tokenizer_config.json",
+        "bytes": 7334,
+        "sha256": "905ca410d792e6ac350c8b3047f49ea51ab5e9a2e83f054226a68cf458112d15",
+        "origin": "Qwen/Qwen4-35B-A3B@c93e56b8"
+      }
+    ]
+  },
+  "hardware": {
+    "target": "NVIDIA H100 (NVL, SXM, PCIe) — Hopper sm_90a",
+    "tested_on": "1x NVIDIA H100 NVL 96 GB (insielgpu01), driver 580.178.04",
+    "vram_reserved_gib_measured": 47,
+    "vram_breakdown_gib": { "weights": 36.03, "kv_cache": 10.33, "index": 0.63 },
+    "host_ram_recommended_gib": 48,
+    "host_ram_note": "PLE table (38.15 GiB) is host-resident (mmap), not copied to VRAM",
+    "runtime_settings_of_measurement": "--slots 4 --capacity 1048576 --kv-dtype fp8"
+  },
+  "software_requirements": {
+    "cuda": "13.0.x runtime (libcudart.so.13, libcublas.so.13)",
+    "driver": "R580 or newer (CUDA 13 compatible)",
+    "reference_container": "nvidia/cuda:13.0.2-runtime-ubuntu22.04",
+    "engine_revision": "a2c1e654cbb68da42ed0721670a873b5ea37ed44",
+    "cpu_note": "engine binary built with -C target-cpu=native (x86-64); rebuild on a different CPU baseline"
+  },
+  "licenses": {
+    "model_and_drafter": "Apache-2.0",
+    "engine_code": "MIT",
+    "files": ["LICENSE", "NOTICE.md"]
+  },
+  "efestoai_project": {
+    "repo_url": "https://github.com/xcesco/efestoai-h100-qwen4",
+    "role": "integration, packaging, distribution and reproducibility on NVIDIA H100",
+    "deployment": "efestoai-h100-unified compose stack (nginx gateway + auth + engine + dashboard)"
+  }
+}
