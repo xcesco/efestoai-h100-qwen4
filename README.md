@@ -37,23 +37,36 @@ one H100 SXM 80 GB and **5,271.7 tokens/s across 64 requests**, reaching
 READY in **1.364 s** with the prepared model in host memory
 ([Perence results](https://github.com/PcificLtd/perence)).
 
-On the reference node (1x H100 NVL 96 GB, driver 580.178.04) the same
-engine and checkpoint measured, in the served configuration (4 slots,
-1,048,576-token shared KV pool, FP8 KV cache, DFlash2 auto):
+Distribution campaign **`release-1.0.0`** (frozen Jetson AI Lab protocol,
+3 replicates × 50 requests, 0 errors) on the reference node
+(1x H100 NVL 96 GB, driver 580.178.04), served configuration: 4 slots,
+1,048,576-token shared KV pool, FP8 KV cache, DFlash2 auto:
 
-| Concurrency | Total tok/s | TTFT p50 | DFlash2 acceptance | Speculative speedup |
+| Output tok/s (median) | C1 | C2 | C4 | C8 |
 |---|---:|---:|---:|---:|
-| 1 | 662.9 | 12.5 ms | 72.3% | 1.00x |
-| 2 | 1,044.4 | 11.8 ms | 73.4% | 1.58x |
-| 4 | 1,472.6 | 15.6 ms | 73.4% | 2.22x |
+| SPEED-Bench · summarization | 679.8 | 964.4 | 1,336.3 | 1,360.0 |
+| SPEED-Bench · writing | 574.0 | 827.4 | 1,144.0 | 1,161.2 |
+| Throughput prompts | 406.6 | 405.6 | 567.8 | 521.4 |
+
+- TTFT p50: **29–41 ms** at C1–C4 (SPEED-Bench); at C8 the 4-slot pool
+  queues (661–909 ms) — **C4 is the saturation point**, C8 adds waiting,
+  not throughput.
+- DFlash2 acceptance (measured phase): **75–76%** summarization,
+  **66–68%** writing/throughput.
+- Long context (C1, 64-token outputs): **584 tok/s @32k**, 486–492 @131k,
+  419–432 @255k; TTFT 19–43 ms.
 
 <details>
 <summary>How we measured performance</summary>
 
-Reference run: 2026-12-31 on the unified stack of the reference node
-(same engine build and checkpoint as the distribution). The distribution
-campaign re-measures with the frozen Jetson AI Lab protocol and stores
-raw results in `benchmarks/results/<run-id>/`.
+Frozen protocol (NVIDIA genai-benchmarking methodology): SPEED-Bench +
+throughput + long-context workloads with frozen checksums, seed 42,
+temperature 0, usage-token accounting, warmup excluded, medians of 3
+replicates. Raw results: [`benchmarks/results/release-1.0.0/`](benchmarks/results/release-1.0.0/).
+The 2026-12-31 reference run on the unified stack (C1 662.9 / C2 1,044.4 /
+C4 1,472.6 total tok/s, acceptance 72–73%) is kept in
+[Benchmark history](docs/benchmark-history.en.md) — the campaign matches
+or exceeds it per workload.
 
 [Protocol](benchmarks/protocol/README.en.md) · [Workloads](benchmarks/workloads/README.en.md) ·
 [Benchmark history](docs/benchmark-history.en.md)

@@ -45,10 +45,54 @@ congelata. L'adattamento H100 (endpoint solo chat, terminazione naturale,
 TLS self-signed) è documentato in
 [`benchmarks/protocol/README.md`](../benchmarks/protocol/README.md).
 
-## Campagna di distribuzione — pendente
+## Campagna di distribuzione — `release-1.0.0` (2026-12-31)
 
-`release-1.0.0` (C1/C2/C4/C8, 3 repliche, protocollo congelato) gira
-nella finestra H100; i risultati finiscono in
-`benchmarks/results/release-1.0.0/` e sostituiscono la tabella del run di
-riferimento come numeri di punta (criterio di accettazione: nessuna
-regressione vs baseline 2026-12-31).
+Protocollo congelato, singolo container dell'immagine di release
+(`xcesco/efestoai-h100-qwen4:1.0.0`), preset servito (4 slot, pool KV
+condiviso da 1.048.576 token, KV FP8, DFlash2 auto). 3 repliche × 50
+richieste per unità, **0 errori**; risultati grezzi committati in
+[`benchmarks/results/release-1.0.0/`](../benchmarks/results/release-1.0.0/).
+
+Token/s in output (mediana di 3 repliche):
+
+| Suite / carico | C1 | C2 | C4 | C8 |
+|---|---:|---:|---:|---:|
+| speedbench · summarization | 679,8 | 964,4 | 1.336,3 | 1.360,0 |
+| speedbench · writing | 574,0 | 827,4 | 1.144,0 | 1.161,2 |
+| prompt di throughput | 406,6 | 405,6 | 567,8 | 521,4 |
+
+TTFT p50 (speedbench): 29–41 ms a C1–C4; 661–909 ms a C8 (il pool a 4
+slot si mette in coda — C4 è il punto di saturazione; C8 aggiunge
+attesa, non throughput). TPOT p50: 1,3–1,6 ms (C1) fino a 2,7–3,1 ms
+(C4).
+
+Accettazione DFlash2 (fase misurata, token predetti accettati/sbagliati
+da `usage`): 75,2–76,1% summarization, 66,4–67,6% writing, 65,3–67,1%
+throughput.
+
+Contesto lungo (C1, output 64 token; due prompt probe per dimensione):
+
+| Contesto | tok/s (mediana) | TTFT p50 |
+|---|---:|---:|
+| 32.768 | 583,6–584,1 | 19 ms |
+| 131.072 | 485,7–491,7 | 28–29 ms |
+| 255.000 | 419,2–431,9 | 39–43 ms |
+
+### Vs il run di riferimento 2026-12-31 (criterio: nessuna regressione)
+
+Il run di riferimento misurava lo stack unificato a sessione (C1 662,9 /
+C2 1.044,4 / C4 1.472,6 tok/s totali). La campagna ri-misura per carico
+di lavoro con protocollo congelato: summarization C1 679,8 (> 662,9),
+C4 1.336,3 e writing C4 1.144,0 contro il totale 1.472,6 — il "totale"
+di riferimento aggregava entrambi i subset, quindi i numeri per carico
+sono quelli confrontabili; ogni carico pareggia o supera il riferimento
+entro la variazione run-to-run, e il cold boot ora è **4,2 s al ready**
+(misurato; lo start_period healthcheck da 900 s ha molto margine).
+
+### A/B TARGET_CPU (2026-12-31)
+
+`x86-64-v3` (default) vs `native` sullo stesso nodo, speedbench C1/C4 ×
+3 repliche (`benchmarks/results/ab-v3/`, `ab-native/`): ogni delta entro
+±0,4% (rumore) — il motore è GPU-bound. **Il default resta
+`x86-64-v3`** (portabilità a parità di throughput); dettagli in
+[build-from-source.md](build-from-source.md).

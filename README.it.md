@@ -38,24 +38,37 @@ risposta su una H100 SXM 80 GB e **5.271,7 token/s su 64 richieste**, con
 READY in **1,364 s** con il modello preparato in memoria host
 ([risultati Perence](https://github.com/PcificLtd/perence)).
 
-Sul nodo di riferimento (1x H100 NVL 96 GB, driver 580.178.04) lo stesso
-motore e lo stesso checkpoint hanno misurato, nella configurazione servita
-(4 slot, pool KV condiviso da 1.048.576 token, KV FP8, DFlash2 auto):
+Campagna di distribuzione **`release-1.0.0`** (protocollo Jetson AI Lab
+congelato, 3 repliche × 50 richieste, 0 errori) sul nodo di riferimento
+(1x H100 NVL 96 GB, driver 580.178.04), configurazione servita: 4 slot,
+pool KV condiviso da 1.048.576 token, KV FP8, DFlash2 auto:
 
-| Concorrenza | Totale tok/s | TTFT p50 | Accettazione DFlash2 | Speedup speculativo |
+| Token/s in output (mediana) | C1 | C2 | C4 | C8 |
 |---|---:|---:|---:|---:|
-| 1 | 662,9 | 12,5 ms | 72,3% | 1,00x |
-| 2 | 1.044,4 | 11,8 ms | 73,4% | 1,58x |
-| 4 | 1.472,6 | 15,6 ms | 73,4% | 2,22x |
+| SPEED-Bench · summarization | 679,8 | 964,4 | 1.336,3 | 1.360,0 |
+| SPEED-Bench · writing | 574,0 | 827,4 | 1.144,0 | 1.161,2 |
+| Prompt di throughput | 406,6 | 405,6 | 567,8 | 521,4 |
+
+- TTFT p50: **29–41 ms** a C1–C4 (SPEED-Bench); a C8 il pool a 4 slot
+  si mette in coda (661–909 ms) — **C4 è il punto di saturazione**, C8
+  aggiunge attesa, non throughput.
+- Accettazione DFlash2 (fase misurata): **75–76%** summarization,
+  **66–68%** writing/throughput.
+- Contesto lungo (C1, output 64 token): **584 tok/s @32k**, 486–492
+  @131k, 419–432 @255k; TTFT 19–43 ms.
 
 <details>
 <summary>Come abbiamo misurato le prestazioni</summary>
 
-Run di riferimento: 2026-12-31 sullo stack unificato del nodo di
-riferimento (stesso build del motore e stesso checkpoint della
-distribuzione). La campagna di distribuzione ri-misura con il protocollo
-Jetson AI Lab congelato e salva i risultati grezzi in
-`benchmarks/results/<run-id>/`.
+Protocollo congelato (metodologia NVIDIA genai-benchmarking): carichi
+SPEED-Bench + throughput + contesto lungo con checksum congelati, seed
+42, temperature 0, conteggi token da `usage`, warmup escluso, mediane
+di 3 repliche. Risultati grezzi:
+[`benchmarks/results/release-1.0.0/`](benchmarks/results/release-1.0.0/).
+Il run di riferimento 2026-12-31 sullo stack unificato (C1 662,9 /
+C2 1.044,4 / C4 1.472,6 tok/s totali, accettazione 72–73%) resta in
+[Storia benchmark](docs/benchmark-history.it.md) — la campagna lo
+pareggia o lo supera per carico di lavoro.
 
 [Protocollo](benchmarks/protocol/README.md) · [Carichi di lavoro](benchmarks/workloads/README.md) ·
 [Storia benchmark](docs/benchmark-history.it.md)

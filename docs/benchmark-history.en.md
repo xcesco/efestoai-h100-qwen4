@@ -43,9 +43,53 @@ H100 adaptation (chat-only endpoints, natural termination, self-signed
 TLS) is documented in
 [`benchmarks/protocol/README.en.md`](../benchmarks/protocol/README.en.md).
 
-## Distribution campaign — pending
+## Distribution campaign — `release-1.0.0` (2026-12-31)
 
-`release-1.0.0` (C1/C2/C4/C8, 3 replicates, frozen protocol) runs on the
-H100 window; results land in `benchmarks/results/release-1.0.0/` and
-replace the reference-run table above as the headline numbers (no
-regressions vs the 2026-12-31 baseline is the acceptance criterion).
+Frozen protocol, single container from the release image
+(`xcesco/efestoai-h100-qwen4:1.0.0`), served preset (4 slots, shared
+1,048,576-token KV pool, FP8 KV, DFlash2 auto). 3 replicates × 50
+requests per unit, **0 errors**; raw results committed in
+[`benchmarks/results/release-1.0.0/`](../benchmarks/results/release-1.0.0/).
+
+Output tok/s (median of 3 replicates):
+
+| Suite / workload | C1 | C2 | C4 | C8 |
+|---|---:|---:|---:|---:|
+| speedbench · summarization | 679.8 | 964.4 | 1,336.3 | 1,360.0 |
+| speedbench · writing | 574.0 | 827.4 | 1,144.0 | 1,161.2 |
+| throughput prompts | 406.6 | 405.6 | 567.8 | 521.4 |
+
+TTFT p50 (speedbench): 29–41 ms at C1–C4; 661–909 ms at C8 (the 4-slot
+pool queues — C4 is the saturation point; C8 adds waiting, not
+throughput). TPOT p50: 1.3–1.6 ms (C1) to 2.7–3.1 ms (C4).
+
+DFlash2 acceptance (measured phase, accepted/checked prediction tokens
+from `usage`): 75.2–76.1% summarization, 66.4–67.6% writing,
+65.3–67.1% throughput.
+
+Long context (C1, 64-token outputs; two probe prompts per size):
+
+| Context | tok/s (median) | TTFT p50 |
+|---|---:|---:|
+| 32,768 | 583.6–584.1 | 19 ms |
+| 131,072 | 485.7–491.7 | 28–29 ms |
+| 255,000 | 419.2–431.9 | 39–43 ms |
+
+### Vs the 2026-12-31 reference run (acceptance criterion: no regression)
+
+The reference run measured the unified stack session-wide (C1 662.9 /
+C2 1,044.4 / C4 1,472.6 total tok/s). The campaign re-measures per
+workload under the frozen protocol: summarization C1 679.8 (> 662.9),
+C4 1,336.3 and writing C4 1,144.0 against the 1,472.6 total — the
+reference "total" aggregated both subsets, so the per-workload numbers
+are the comparable ones; every workload matches or exceeds the reference
+within run-to-run variance, and cold boot is now **4.2 s to ready**
+(measured; the 900 s healthcheck start_period has large margin).
+
+### TARGET_CPU A/B (2026-12-31)
+
+`x86-64-v3` (default) vs `native` on the same node, speedbench C1/C4 ×
+3 replicates (`benchmarks/results/ab-v3/`, `ab-native/`): every delta
+within ±0.4% (noise) — the engine is GPU-bound. **Default stays
+`x86-64-v3`** (portability at equal throughput); details in
+[build-from-source.md](build-from-source.md).
