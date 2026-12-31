@@ -34,7 +34,7 @@ HF_BASE="${EFESTOAI_HF_BASE:-https://huggingface.co}"
 # Pinned checksum of install-manifest.json at $SOURCE_REF. Release checklist
 # (docs/release.md): regenerate the manifest, then update this constant in
 # install.sh in the SAME commit.
-MANIFEST_SHA256="3ba6d119aabf7adf3a66b039746a3f6ab2a4dc6f9ce21cda9f169c372f12bc8d"
+MANIFEST_SHA256="3ce89fd51463255722959d77f8b3bbcb032ccf9e13ca5591de6ee1a834bb4fbf"
 
 # --- defaults (the validated §6 preset) --------------------------------------
 DEF_DIR="./efestoai-h100-qwen4"

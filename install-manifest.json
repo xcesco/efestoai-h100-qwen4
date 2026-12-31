@@ -23,14 +23,14 @@
     "1.0.0": {
       "image_repo": "xcesco/efestoai-h100-qwen4",
       "image_tag": "1.0.0",
-      "image_digest": "sha256:PIN-IMAGE-DIGEST",
+      "image_digest": "sha256:26a87ad6d6062d289cc912d2f6ca162fba80410c1e8f116f7bf5038c8363db05",
       "image_arch": "linux/amd64",
       "engine": "Perence a2c1e654cbb68da42ed0721670a873b5ea37ed44 (PcificLtd/perence) + patches/h100-nvl 0001 (accept H100 NVL) + 0002 (--served-name alias override)",
       "cuda": "13.0.2 (builder: nvidia/cuda devel; runtime: nvidia/cuda runtime, dynamic cuBLAS — the Thor/sm110 static+nvprune layout is Hopper-irrelevant and NOT adopted)",
       "released": "2026-12-31",
       "candidate": false,
       "github_release": "https://github.com/xcesco/efestoai-h100-qwen4/releases/tag/1.0.0",
-      "image_note": "PUBLISHED on Docker Hub (xcesco namespace): remote index digest pinned here after push; the installer pulls repo@digest. Single-arch linux/amd64 (H100-only distribution).",
+      "image_note": "PUBLISHED on Docker Hub (xcesco namespace); image_digest is the remote manifest digest (docker manifest inspect, single-arch v2 manifest). The installer pulls repo@digest. Single-arch linux/amd64 (H100-only distribution).",
       "models": {
         "Qwen4-35B-A3B-H8-FP8-DFlash2": {
           "repo": "EfestoAI/Qwen4-35B-A3B-H8-FP8-DFlash2",
@@ -58,10 +58,11 @@
       },
       "disk": {
         "weights_gib": 73.32,
-        "image_compressed_gib": "PIN-IMAGE-COMPRESSED",
-        "image_extracted_gib": "PIN-IMAGE-EXTRACTED",
+        "image_compressed_gib": 1.57,
+        "image_extracted_gib": 2.46,
         "headroom_gib": 10,
-        "min_free_gib": "PIN-MIN-FREE"
+        "min_free_gib": 88,
+        "min_free_note": "weights 73.32 + image blob 1.57 + image extracted 2.46 + headroom 10 = 87.35 -> 88 GiB total (image sizes on the docker filesystem, weights on the models filesystem; install.sh checks weights+headroom=83 on the models filesystem)."
       },
       "notes": "First published release. Served model name 'qwen4' in every API surface (patch 0002). Validated baseline preset: slots 4, capacity 1048576 (shared KV pool; 262144 tokens/slot fair-share), KV fp8 E4M3, DFlash2 auto. Reference measurement: 1x NVIDIA H100 NVL 96 GB, driver 580.178.04."
     }
@@ -81,13 +82,19 @@
   },
   "slots_memory_gib": {
     "unit": "GiB",
-    "method": "GPU-subtotal accounted at boot (engine ready log: device_bytes + kv_reserved + index_reserved); measured on the reference H100 NVL.",
-    "caveats": "Weights are slot-independent; the KV pool is shared (capacity is the pool size, not per-slot). Values below assume kv fp8 E4M3.",
+    "method": "GPU-subtotal accounted at boot (engine ready log: device_bytes + kv_reserved_bytes + index_reserved_bytes); measured on the reference H100 NVL (driver 580.178.04) at capacity 1048576 / kv fp8, slots 1/2/4/8, one boot each.",
+    "caveats": "Weights are slot-independent; the KV pool is shared (capacity is the pool size, not per-slot): kv_reserved_bytes is byte-identical (11,089,739,776) across slots 1-8. The 46.98-47.01 GiB spread is per-slot bookkeeping (~29 MB slots 1->8). Values assume kv fp8 E4M3; bf16 doubles the KV pool (~+10.3 GiB).",
     "values": {
-      "1": "PIN-SLOTS-1",
-      "2": "PIN-SLOTS-2",
+      "1": 47,
+      "2": 47,
       "4": 47,
-      "8": "PIN-SLOTS-8"
+      "8": 47
+    },
+    "measured_values_gib": {
+      "1": 46.98,
+      "2": 46.98,
+      "4": 46.99,
+      "8": 47.01
     }
   }
 }
