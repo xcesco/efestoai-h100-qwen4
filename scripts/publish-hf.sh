@@ -49,6 +49,7 @@ printf '%s\n' "$TOKEN" | ssh "$HOST" 'umask 077; cat > /tmp/.efestoai-hf-token'
 
 echo "== upload on $HOST =="
 ssh "$HOST" "set -eu
+  export PATH=\"\$HOME/.local/bin:\$PATH\"
   export HF_TOKEN=\"\$(cat /tmp/.efestoai-hf-token)\"
   hf auth whoami
   hf repos create '$REPO' --type model --private --exist-ok
