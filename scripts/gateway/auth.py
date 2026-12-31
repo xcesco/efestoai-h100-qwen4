@@ -109,9 +109,31 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(303,cookie=fresh,redirect='/ui/')
     do_GET=do_POST=do_HEAD=handle_route
 
+# EfestoAI H100 distribution: the token path is configurable (the installer
+# mounts <install-dir>/secrets at /run/secrets and sets
+# TOKEN_FILE=/run/secrets/api-key) and is hot-reloaded on mtime change, so
+# `install.sh --rotate-token` needs no container restart (the unified stack
+# read /token once at startup).
+TOKEN_FILE=os.environ.get('TOKEN_FILE','/token')
+
+def watch_token(path):
+    global token
+    last=None
+    while True:
+        try:
+            st=path.stat()
+            if last is not None and st.st_mtime_ns!=last:
+                fresh=path.read_bytes().strip()
+                if len(fresh)>=32: token=fresh
+            last=st.st_mtime_ns
+        except OSError:
+            pass
+        time.sleep(2)
+
 if __name__=='__main__':
-    token=Path('/token').read_bytes().strip()
+    token=Path(TOKEN_FILE).read_bytes().strip()
     if len(token)<32: raise SystemExit('Token mancante o troppo corto')
     started=time.time()
     threading.Thread(target=relay,args=(Path('/events'),),daemon=True).start()
+    threading.Thread(target=watch_token,args=(Path(TOKEN_FILE),),daemon=True).start()
     ThreadingHTTPServer(('127.0.0.1',9100),Handler).serve_forever()

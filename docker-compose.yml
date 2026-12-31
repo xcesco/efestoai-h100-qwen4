@@ -1,0 +1,103 @@
+# efestoai-h100-qwen4 — inference service (repo checkout: dev + production).
+#
+# Single service/container `efestoai-qwen4` (same contract as the Thor
+# distribution): the defaults ARE the validated production preset (§6 of the
+# distribution brief) — served model name "qwen4", port 8000, bind 0.0.0.0,
+# restart unless-stopped, slots 4, capacity 1,048,576 (262,144/slot), KV
+# FP8, DFlash2 auto (integrated in the H8 checkpoint), multimodal on,
+# healthcheck 60s. Every knob stays env-overridable from the local .env.
+#
+# H100-only: linux/amd64 + Hopper sm_90a. The build context needs the
+# `upstream/perence` submodule (`git submodule update --init`).
+#
+# DEPLOYMENT VARS: EFESTOAI_* (written by install.sh for digest-pinned
+# installs) win over the compose defaults below. The deploy-only compose
+# (release artifact: no build context, no defaults) lives in
+# deploy/docker-compose.yml and is installed next to each .env.
+#
+# `make up` / `make down` / `make build` operate on the single service.
+
+# Explicit compose project name: stable across checkouts (the directory name
+# would otherwise leak in, e.g. a worktree). Aligned with the installer
+# default (DEF_PROJECT=efestoai-qwen4).
+name: ${EFESTOAI_PROJECT_NAME:-efestoai-qwen4}
+
+services:
+  efestoai-qwen4:
+    build:
+      context: .
+      target: runtime
+      # Traceable build: pins verified by scripts/verify-pins.sh; `make
+      # build` exports the actual checkout SHA as BUILD_SHA.
+      args:
+        IMAGE_VERSION: ${IMAGE_VERSION:-1.0.0}
+        BUILD_SHA: ${BUILD_SHA:-unknown}
+        # Portability vs peak: x86-64-v3 (AVX2, any Haswell+/Zen+ host) is
+        # the default; TARGET_CPU=native squeezes the reference Xeon Gold
+        # 6548N but breaks hosts without the same ISA — measured A/B in
+        # docs/build-from-source.md and benchmarks/results.
+        TARGET_CPU: ${TARGET_CPU:-x86-64-v3}
+        EFESTOAI_NODE_ID: ${EFESTOAI_NODE_ID:-h100-nvl}
+    image: ${EFESTOAI_IMAGE:-xcesco/efestoai-h100-qwen4:1.0.0}
+    container_name: ${EFESTOAI_CONTAINER_NAME:-efestoai-qwen4}
+    restart: ${EFESTOAI_RESTART_POLICY:-unless-stopped}
+    user: "${EFESTOAI_UID:-1000}:${EFESTOAI_GID:-1000}"
+    runtime: nvidia
+    init: true
+    shm_size: 2g
+    stop_grace_period: 60s
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /events
+      - /feed
+      - /runs
+      - /web/efesto
+      - /tls
+    ports:
+      # host bind : host port : container-internal gateway port (8000).
+      - "${EFESTOAI_BIND:-0.0.0.0}:${EFESTOAI_PORT:-8000}:8000"
+    volumes:
+      # Repo checkout: ./models (download-models.sh / install.sh layout).
+      # Installer-managed installs set EFESTOAI_MODELS_DIR to the absolute
+      # models directory.
+      - ${EFESTOAI_MODELS_DIR:-./models}:/models:ro
+      - ${EFESTOAI_SECRETS_DIR:-./secrets}:/run/secrets:ro
+    environment:
+      # API key file the gateway (auth.py) reads; hot-reloaded on rotation.
+      TOKEN_FILE: /run/secrets/api-key
+      # Served model name: "qwen4" in every API surface (§6 default).
+      EFESTOAI_MODEL_ALIAS: ${EFESTOAI_MODEL_ALIAS:-qwen4}
+      # Checkpoint paths inside the container (models mount layout:
+      # qwen.h8 + tokenizer/{tiktoken.model,tokenizer_config.json}).
+      EFESTOAI_MODEL_FILE: /models/qwen.h8
+      EFESTOAI_TOKENIZER_DIR: /models/tokenizer
+      # Engine configuration (§6 defaults = validated baseline preset).
+      PERENCE_PORT: 18000
+      PERENCE_SLOTS: ${PERENCE_SLOTS:-4}
+      PERENCE_CAPACITY: ${PERENCE_CAPACITY:-1048576}
+      PERENCE_KV_DTYPE: ${PERENCE_KV_DTYPE:-fp8}
+      # Speculative decoding: empty = engine auto (DFlash2 integrated);
+      # 0 = off; 1..7 = fixed proposal depth.
+      PERENCE_DRAFT: ${PERENCE_DRAFT:-}
+      # Escape hatch for unmapped engine flags (word-split, last wins).
+      PERENCE_EXTRA_ARGS: ${PERENCE_EXTRA_ARGS:-}
+      # NVIDIA runtime: GPU selection + capabilities (compute = engine,
+      # utility = NVML for perence-probe and live.py).
+      NVIDIA_VISIBLE_DEVICES: ${NVIDIA_VISIBLE_DEVICES:-0}
+      NVIDIA_DRIVER_CAPABILITIES: ${NVIDIA_DRIVER_CAPABILITIES:-compute,utility}
+    logging:
+      driver: json-file
+      options: {max-size: "20m", max-file: "3"}
+    healthcheck:
+      # Container-internal gateway /health (unauthenticated nginx
+      # passthrough to the engine). Answers only after weights load +
+      # graph capture -> readiness signal. start_period covers the cold
+      # load (measured; installer default 900s until tightened).
+      test: ["CMD-SHELL", "curl -kfS https://127.0.0.1:8000/health || exit 1"]
+      interval: ${EFESTOAI_HEALTH_INTERVAL:-60s}
+      timeout: ${EFESTOAI_HEALTH_TIMEOUT:-10s}
+      retries: ${EFESTOAI_HEALTH_RETRIES:-5}
+      start_period: ${EFESTOAI_HEALTH_START_PERIOD:-900s}

@@ -138,4 +138,10 @@ def main(folder=Path('/events'),public=Path('/public')):
             tmp.replace(public/'live.json')
             deadline=now+(.2 if data['phase']!='quiet' or data['tps'] else 1)
         time.sleep(.045)
-if __name__=='__main__':main()
+# EfestoAI H100 distribution: accept optional positional overrides
+# (EVENTS_DIR PUBLIC_DIR) so the single-container entrypoint can point the
+# live feed at /web/efesto inside the image; no args = the unified-stack
+# defaults (/events, /public).
+if __name__=='__main__':
+    import sys
+    main(*[Path(a) for a in sys.argv[1:]])
