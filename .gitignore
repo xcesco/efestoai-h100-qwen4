@@ -11,3 +11,4 @@ hf-token*
 tmp/
 *.log
 __pycache__/
+bench.pid

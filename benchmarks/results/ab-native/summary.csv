@@ -1,0 +1,13 @@
+suite,subset,phase,observed_cache,concurrency,replicate,n_requests,n_ok,n_error,window_s,output_tok_s,total_completion_tokens,cached_tokens_total,reasoning_tokens_total,ttft_s_p50,ttft_s_p99,tpot_s_p50,itl_s_p50,e2e_s_p50,finish_reasons,usage_missing
+speedbench,writing,measure,,1,0,80,80,0,36.1069,566.9,20469,2970,9266,0.0336,0.1221,0.0016,0.0001,0.4471,"{""length"": 79, ""stop"": 1}",0
+speedbench,writing,measure,,1,1,80,80,0,35.7654,572.313,20469,2970,9264,0.0308,0.1095,0.0016,0.0,0.4431,"{""length"": 79, ""stop"": 1}",0
+speedbench,writing,measure,,1,2,80,80,0,35.6067,574.864,20469,2970,9264,0.0285,0.1072,0.0016,0.0,0.4418,"{""length"": 79, ""stop"": 1}",0
+speedbench,writing,measure,,4,0,80,80,0,18.0084,1136.635,20469,2970,9220,0.039,0.3767,0.0032,0.0,0.875,"{""length"": 79, ""stop"": 1}",0
+speedbench,writing,measure,,4,1,80,80,0,17.9441,1140.707,20469,2970,9235,0.0386,0.3691,0.0031,0.0,0.8741,"{""length"": 79, ""stop"": 1}",0
+speedbench,writing,measure,,4,2,80,80,0,17.978,1138.561,20469,2970,9240,0.0396,0.3673,0.0031,0.0,0.8734,"{""length"": 79, ""stop"": 1}",0
+speedbench,summarization,measure,,1,0,80,80,0,25.6752,676.763,17376,1873,1989,0.031,0.0839,0.0013,0.0,0.317,"{""length"": 38, ""stop"": 42}",0
+speedbench,summarization,measure,,1,1,80,80,0,25.5646,679.691,17376,1873,1989,0.0307,0.0784,0.0013,0.0,0.3168,"{""length"": 38, ""stop"": 42}",0
+speedbench,summarization,measure,,1,2,80,80,0,25.5685,679.586,17376,1873,1989,0.0304,0.0772,0.0013,0.0,0.3166,"{""length"": 38, ""stop"": 42}",0
+speedbench,summarization,measure,,4,0,80,80,0,12.9458,1327.614,17187,1873,2059,0.0428,0.1611,0.0027,0.0,0.6544,"{""length"": 37, ""stop"": 43}",0
+speedbench,summarization,measure,,4,1,80,80,0,12.921,1332.095,17212,1873,1999,0.0396,0.1436,0.0027,0.0,0.6437,"{""length"": 37, ""stop"": 43}",0
+speedbench,summarization,measure,,4,2,80,80,0,12.8981,1335.387,17224,1873,2074,0.0385,0.1597,0.0027,0.0,0.649,"{""length"": 37, ""stop"": 43}",0

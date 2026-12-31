@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "run_id": "ab-native",
+  "started_utc": "2026-12-31T18:05:46+00:00",
+  "protocol": {
+    "schema": 1,
+    "runtime_label": "perence",
+    "base_url": "https://127.0.0.1:8080",
+    "model": "qwen4",
+    "suites": [
+      "speedbench"
+    ],
+    "speedbench_subsets": [
+      "writing",
+      "summarization"
+    ],
+    "speedbench_limit": 0,
+    "num_requests": 50,
+    "input_tokens_target": 2048,
+    "output_tokens": 128,
+    "speedbench_output_tokens": 256,
+    "longctx_sizes": [
+      32768,
+      131072,
+      255000
+    ],
+    "longctx_output_tokens": 64,
+    "concurrency": [
+      1,
+      4
+    ],
+    "longctx_concurrency": 1,
+    "replicates": 3,
+    "warmup_throughput": 10,
+    "warmup_speedbench": 2,
+    "temperature": 0.0,
+    "seed": 42,
+    "timeout_s": 600.0,
+    "api_key": "772e...0f",
+    "workload_checksums": {
+      "throughput_random_seed42.json": "9ddbf764551176bf71c2cf0404a2391e0b878986012b127321a68eb8a62d728d",
+      "writing.jsonl": "48996d9f77fb86ec39382129045e51d00b75f83c911318f3e80338ca6c9380b3",
+      "summarization.jsonl": "e1d3aa743c4554927669d64003f349407041a0d6ed67dfa56c685741f116a90a"
+    }
+  },
+  "protocol_hash": "0ca17df6b49ff15c",
+  "git_commit": "861b6995e718d2bb522f5d96669f85491491007b",
+  "hostname": "insielgpu01",
+  "kernel": "5.15.0-190-generic",
+  "python": "3.10.12",
+  "client": "benchmarks/runner/jetson_bench.py"
+}

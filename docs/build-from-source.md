@@ -86,25 +86,30 @@ nodo di riferimento (Xeon Gold 6548N) può includere AVX-512, ma
 l'immagine risultante **non è più portabile** su host senza quelle
 estensioni (il distribution brief è H100-only ma non CPU-only).
 
-Misura A/B (stesso albero, stessa immagine base, engine C1/C4 del
-protocollo congelato):
+Misura A/B (stesso albero, stessa immagine base, engine speedbench del
+protocollo congelato — C1/C4 × 3 repliche × 50 richieste, in 2048 / out
+128, nodo di riferimento; raw in `benchmarks/results/ab-{v3,native}/`):
 
-| Build | C1 tok/s | C4 tok/s | Note |
-|---|---:|---:|---|
-| `x86-64-v3` (default) | _da misurare_ | _da misurare_ | baseline di portabilità |
-| `native` | _da misurare_ | _da misurare_ | picco sul Xeon di build |
+| Subset | C | `x86-64-v3` (default) | `native` | Δ |
+|---|---|---:|---:|---:|
+| summarization | 1 | 678.9 tok/s | 679.6 tok/s | +0.10% |
+| summarization | 4 | 1336.8 tok/s | 1332.1 tok/s | −0.35% |
+| writing | 1 | 570.0 tok/s | 572.3 tok/s | +0.41% |
+| writing | 4 | 1141.9 tok/s | 1138.6 tok/s | −0.29% |
 
-> La campagna A/B è pendente: si esegue sulla finestra H100 e i valori
-> misurati sostituiscono i placeholder (regola: nessun numero inventato —
-> output in `benchmarks/results/`). La scelta di default resta
-> `x86-64-v3` finché il delta non giustifica la perdita di portabilità.
+**Verdetto (2026-12-31): delta entro il rumore (±0.4%)** — il motore è
+GPU-bound e le estensioni CPU non si vedono. Il default resta
+**`x86-64-v3`**: stessa throughput, portabilità tra quasi tutti i server
+x86_64 datacenter. `native` documentato ma non adottato.
 
 ```bash
-# A/B manuale
+# A/B manuale (riproducibile)
 docker build --build-arg TARGET_CPU=x86-64-v3 -t efestoai-h100-qwen4:v3 .
 docker build --build-arg TARGET_CPU=native    -t efestoai-h100-qwen4:native .
-CONCURRENCY=1,4 REPLICATES=3 make benchmark RUN_ID=ab-v3      # punta al servizio v3
-CONCURRENCY=1,4 REPLICATES=3 make benchmark RUN_ID=ab-native  # punta al servizio native
+EFESTOAI_RUN_ID=ab-v3 SUITES=speedbench CONCURRENCY=1,4 REPLICATES=3 \
+  ./scripts/run-benchmark.sh --key-file <key>   # punta al servizio v3
+EFESTOAI_RUN_ID=ab-native SUITES=speedbench CONCURRENCY=1,4 REPLICATES=3 \
+  ./scripts/run-benchmark.sh --key-file <key>   # punta al servizio native
 ```
 
 ## Comandi operativi

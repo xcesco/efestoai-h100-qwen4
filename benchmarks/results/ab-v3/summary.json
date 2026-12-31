@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "run_id": "ab-v3",
+  "finished_utc": "2026-12-31T18:03:53+00:00",
+  "runtime_label": "perence",
+  "base_url": "https://127.0.0.1:8080",
+  "model": "qwen4",
+  "n_units_measured": 12,
+  "n_request_errors": 0,
+  "medians_by_unit": {
+    "speedbench/summarization/c1": {
+      "n_replicates": 3,
+      "output_tok_s_median": 678.939,
+      "output_tok_s_per_replicate": [
+        677.304,
+        678.939,
+        679.689
+      ],
+      "ttft_s_p50_median": 0.0309,
+      "ttft_s_p99_median": 0.082,
+      "tpot_s_p50_median": 0.0013,
+      "itl_s_p50_median": 0.0,
+      "e2e_s_p50_median": 0.3172,
+      "n_error_total": 0
+    },
+    "speedbench/summarization/c4": {
+      "n_replicates": 3,
+      "output_tok_s_median": 1336.758,
+      "output_tok_s_per_replicate": [
+        1335.542,
+        1336.758,
+        1337.156
+      ],
+      "ttft_s_p50_median": 0.0382,
+      "ttft_s_p99_median": 0.1516,
+      "tpot_s_p50_median": 0.0027,
+      "itl_s_p50_median": 0.0,
+      "e2e_s_p50_median": 0.6469,
+      "n_error_total": 0
+    },
+    "speedbench/writing/c1": {
+      "n_replicates": 3,
+      "output_tok_s_median": 569.955,
+      "output_tok_s_per_replicate": [
+        568.3,
+        570.587,
+        569.955
+      ],
+      "ttft_s_p50_median": 0.0335,
+      "ttft_s_p99_median": 0.112,
+      "tpot_s_p50_median": 0.0016,
+      "itl_s_p50_median": 0.0001,
+      "e2e_s_p50_median": 0.445,
+      "n_error_total": 0
+    },
+    "speedbench/writing/c4": {
+      "n_replicates": 3,
+      "output_tok_s_median": 1141.868,
+      "output_tok_s_per_replicate": [
+        1137.83,
+        1142.837,
+        1141.868
+      ],
+      "ttft_s_p50_median": 0.039,
+      "ttft_s_p99_median": 0.3729,
+      "tpot_s_p50_median": 0.0031,
+      "itl_s_p50_median": 0.0,
+      "e2e_s_p50_median": 0.8719,
+      "n_error_total": 0
+    }
+  },
+  "notes": [
+    "output_tok_s = total generated tokens / window duration (NVIDIA tutorial definition, includes TTFT)",
+    "tpot_s = (e2e - ttft)/(completion_tokens - 1): per-request decode estimate; pure decode claimed only via this field",
+    "itl_s is chunk-level (a chunk may carry several tokens)",
+    "token counts from usage fields only, never SSE event counts"
+  ]
+}

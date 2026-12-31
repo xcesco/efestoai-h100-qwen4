@@ -1,0 +1,19 @@
+{
+ "protocol_hash": "0ca17df6b49ff15c",
+ "updated_utc": "2026-12-31T18:03:53+00:00",
+ "completed": [
+  "__init__",
+  "speedbench:summarization:1:rep0",
+  "speedbench:summarization:1:rep1",
+  "speedbench:summarization:1:rep2",
+  "speedbench:summarization:4:rep0",
+  "speedbench:summarization:4:rep1",
+  "speedbench:summarization:4:rep2",
+  "speedbench:writing:1:rep0",
+  "speedbench:writing:1:rep1",
+  "speedbench:writing:1:rep2",
+  "speedbench:writing:4:rep0",
+  "speedbench:writing:4:rep1",
+  "speedbench:writing:4:rep2"
+ ]
+}
