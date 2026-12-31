@@ -1,55 +1,53 @@
 #!/usr/bin/env python3
-"""Unified benchmark client for EfestoAI Pico (pico-thor) and upstream vLLM.
+"""Unified benchmark client for EfestoAI H100 Qwen4 (efestoai-h100-qwen4).
 
-Epic #26 / issue #27 (T01), repo xcesco/efestoai-thor-qwen4. One client, one
-semantic endpoint behaviour, one post-processing for both runtimes:
+Repo xcesco/efestoai-h100-qwen4 — H100-only distribution of the Perence
+engine (PcificLtd/perence @ a2c1e65 + patches/h100-nvl) serving
+Qwen4-35B-A3B-H8-FP8-DFlash2. Adapted from the EfestoAI Thor client
+(jetson_bench.py): same Jetson AI Lab protocol (workloads, params, seeds,
+concurrency, measurement definitions), H100 endpoints and engine limits.
 
-- EfestoAI Pico  : OpenAI-compatible API on port 8000 (Bearer key optional).
-- vLLM ufficiale : OpenAI-compatible server (any port), same code path.
+Engine endpoint facts (verified live on the H100 NVL, 2026-12-31):
+- /v1/chat/completions (OpenAI-compatible, streaming + stream_options.usage),
+  /v1/models, /v1/prewarm, /v1/cache/run/{run}, /health, /v1/ws. NO
+  /v1/completions, NO /v1/messages (Anthropic), NO ignore_eos/logprobs
+  fields (serde ignores unknown fields; temperature is honoured).
+- reasoning streams as delta.reasoning_content (counted as deltas: TTFT/ITL
+  = first delta of ANY kind, same policy as the Thor client).
+- usage.prompt_tokens_details.cached_tokens drives the longctx cold/warm
+  classification (observed, never assumed).
 
-`vllm bench serve` is kept as the reference client (NVIDIA tutorial +
-jetson-llm-benchmark skill), but it is not installed on the Odino host and
-runs in a separate container; per the issue we therefore ship this minimal
-stdlib-only adapter that reproduces the same definitions and the same request
-calendar (num-prompts, input/output lengths, continuous arrivals at max
-concurrency, warmup pass excluded from results).
-
-Measurement policy (hard rules, inherited from bench_runner.py):
-- Token counts ALWAYS come from the model-reported `usage` fields (final SSE
-  chunk with stream_options.include_usage), never from SSE event counts.
-- TTFT = wall time from request send to first non-empty delta.
-- ITL = inter-chunk latency (chunk-level; a chunk may carry several tokens —
-  documented divergence from vllm bench serve per-token ITL).
-- TPOT (per-request decode estimate) = (e2e - ttft) / (completion_tokens - 1),
-  only when completion_tokens > 1. Pure decode is NOT claimed unless measured
-  this way; the historical `decode_tps` field of bench_runner.py (completion
-  tokens / whole wall) is NOT reused as pure decode.
-- Output token throughput (suite level) = total generated tokens / total
-  window duration (first request start -> last request end), matching the
-  NVIDIA tutorial definition ("total generated tokens / total benchmark
-  time", including TTFT).
-- Warmup passes are recorded (phase="warmup") and excluded from statistics.
-- Errors never disappear: every request produces one raw JSONL record
-  (status ok|error) and every suite summary counts them. The run exits 1 if
-  anything failed, unless --allow-errors.
-- Resume: completed units (suite x subset x concurrency x replicate) are
-  checkpointed; re-running the same command with the same output dir and a
-  matching protocol hash skips them (--force to redo, --no-resume to ignore).
-
-Endpoint / EOS policy per suite (verified on Pico v0.14 live, see report):
-- throughput : /v1/completions, max_tokens=128, ignore_eos=true (Pico's
-  completions path never emits EOS anyway — output is always exactly
-  max_tokens; vLLM honours ignore_eos), temperature 0.
-- speedbench : /v1/chat/completions, natural termination (no ignore_eos),
-  max_tokens=256 cap; finish_reason and actual completion_tokens recorded.
+Suite endpoint policy (H100 adaptation):
+- throughput : /v1/chat/completions, seeded word-soup prompts, max_tokens
+  cap, NATURAL termination (the engine has no ignore_eos): completion_tokens
+  and finish_reason are recorded per request; suite throughput = total
+  generated tokens / window (usage counts, never SSE event counts).
+  Divergence from the Thor client documented here and in the manifest.
+- speedbench : /v1/chat/completions, natural termination, max_tokens=256
+  cap, frozen 80-prompt subsets (same freeze).
 - longctx    : /v1/chat/completions, natural termination, max_tokens=64,
   concurrency 1; explicit cold/warm probes via usage cached_tokens.
 
+Measurement policy (unchanged from the Thor client / Jetson AI Lab):
+- Token counts ALWAYS come from the model-reported `usage` fields.
+- TTFT = wall time from request send to first non-empty delta.
+- ITL = inter-chunk latency (chunk-level).
+- TPOT = (e2e - ttft) / (completion_tokens - 1), when completion_tokens > 1.
+- Output throughput = total generated tokens / total window duration.
+- Warmup passes recorded (phase="warmup") and excluded from statistics.
+- Errors never disappear; the run exits 1 if anything failed unless
+  --allow-errors. Resume via checkpoints.json + protocol hash.
+
+TLS: the gateway serves a SELF-SIGNED certificate — pass --insecure for
+https:// base URLs (urlopen verification off; the API token is the trust
+anchor, not the certificate).
+
 Usage:
-  PICO_API_KEY=... python3 -I benchmarks/runner/jetson_bench.py \
-      --base-url http://127.0.0.1:8000 --model qwen4 \
+  python3 -I benchmarks/runner/h100_bench.py \
+      --base-url https://127.0.0.1:8000 --insecure --model qwen4 \
+      --key-file <install-dir>/secrets/api-key \
       --suites throughput,speedbench,longctx \
-      --concurrency 1,8 --replicates 3 \
+      --concurrency 1,4,8 --replicates 3 \
       --output-dir benchmarks/results/<run-id>
 """
 import argparse
@@ -58,6 +56,7 @@ import hashlib
 import json
 import os
 import queue
+import ssl
 import statistics
 import sys
 import threading
@@ -74,6 +73,9 @@ SPEEDBENCH_DIR = WORKLOADS / "speedbench"
 THROUGHPUT_PROMPTS = WORKLOADS / "throughput" / "throughput_random_seed42.json"
 
 SCHEMA = 1
+
+# Set by main() when --insecure is passed (self-signed gateway certificate).
+SSL_CONTEXT = None
 
 
 # ---------------------------------------------------------------- utilities
@@ -127,7 +129,8 @@ def stream_request(base_url: str, path: str, payload: dict, api_key: str,
         "http_status": None,
     }
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with urllib.request.urlopen(req, timeout=timeout,
+                                    context=SSL_CONTEXT) as r:
             rec["http_status"] = r.status
             for raw in r:
                 line = raw.decode("utf-8", errors="replace").strip()
@@ -430,12 +433,15 @@ def build_parser():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[1])
     ap.add_argument("--base-url", default="http://127.0.0.1:8000")
     ap.add_argument("--model", default="qwen4", help="served model alias")
-    ap.add_argument("--runtime", default="pico",
-                    help="label only: pico|vllm (recorded in the manifest)")
+    ap.add_argument("--runtime", default="perence",
+                    help="label only: perence|pico|vllm (recorded in the manifest)")
     ap.add_argument("--api-key", default=None,
-                    help="Bearer key (else env PICO_API_KEY / BENCH_API_KEY "
-                         "or --key-file; never logged)")
+                    help="Bearer key (else env EFESTOAI_API_KEY / PICO_API_KEY "
+                         "/ BENCH_API_KEY or --key-file; never logged)")
     ap.add_argument("--key-file", default=None)
+    ap.add_argument("--insecure", action="store_true",
+                    help="skip TLS certificate verification (self-signed "
+                         "gateway certificate)")
     ap.add_argument("--suites", default="throughput,speedbench,longctx")
     ap.add_argument("--speedbench-subsets", default="writing,summarization")
     ap.add_argument("--speedbench-limit", type=int, default=0,
@@ -474,11 +480,16 @@ def resolve_api_key(args) -> str:
         return args.api_key
     if args.key_file:
         return Path(args.key_file).read_text().strip()
-    return os.environ.get("PICO_API_KEY") or os.environ.get("BENCH_API_KEY") or ""
+    return (os.environ.get("EFESTOAI_API_KEY")
+            or os.environ.get("PICO_API_KEY")
+            or os.environ.get("BENCH_API_KEY") or "")
 
 
 def main():
     args = build_parser().parse_args()
+    global SSL_CONTEXT
+    if args.insecure:
+        SSL_CONTEXT = ssl._create_unverified_context()
     api_key = resolve_api_key(args)
     base = args.base_url.rstrip("/")
     out = Path(args.output_dir)
@@ -665,12 +676,16 @@ def _run_warmup(state, suite, subset, prompts, concurrency, replicate, *,
 
 
 def run_throughput_unit(state, prompts, warm_prompts, concurrency, replicate):
+    # H100 adaptation: the engine has NO /v1/completions and NO ignore_eos —
+    # the throughput suite rides the chat endpoint with natural termination
+    # (max_tokens cap); tokens come from usage (documented divergence, see
+    # the module docstring and benchmarks/protocol/README.en.md).
     _run_warmup(state, "throughput", "-", warm_prompts, concurrency, replicate,
-                path="/v1/completions", max_tokens=state.args.output_tokens,
-                ignore_eos=True)
+                path="/v1/chat/completions", max_tokens=state.args.output_tokens,
+                ignore_eos=False)
     return _emit_unit(state, "throughput", "-", concurrency, replicate,
-                      prompts, path="/v1/completions",
-                      max_tokens=state.args.output_tokens, ignore_eos=True)
+                      prompts, path="/v1/chat/completions",
+                      max_tokens=state.args.output_tokens, ignore_eos=False)
 
 
 def run_speedbench_unit(state, prompts, warm_prompts, concurrency, replicate,
