@@ -95,8 +95,15 @@ make benchmark-status RUN_ID=release-1.0.0
 ```bash
 git tag -a 1.0.0 -m "EfestoAI H100 Qwen4 1.0.0"   # solo su richiesta esplicita
 git push origin master 1.0.0
+# gh CLI (se installato):
 gh release create 1.0.0 --notes-file reports/releases/release-notes-1.0.0.md \
     --title "1.0.0"
+# senza gh — API REST con il PAT (body bilingue in
+# reports/releases/github-release-body-1.0.0.md):
+BODY="$(python3 -c 'import json,sys; print(json.dumps({"tag_name":"1.0.0","name":"1.0.0","body":open("reports/releases/github-release-body-1.0.0.md").read(),"target_commitish":"master"}))')"
+curl -fsS -X POST -H "Authorization: Bearer $GIT_PAT" \
+     -H "Content-Type: application/json" -d "$BODY" \
+     https://api.github.com/repos/xcesco/efestoai-h100-qwen4/releases
 ```
 
 La release GitHub linka: tag+digest immagine, URL HF+revisione, comando
