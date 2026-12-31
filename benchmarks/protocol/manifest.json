@@ -1,17 +1,18 @@
 {
   "schema": 1,
-  "name": "jetson-ai-lab-protocol-T01",
-  "generated_utc": "2026-12-27T01:56:02+00:00",
-  "git_commit": "9ae4a2d64483383c812b131ad0489988265d7d8a",
-  "client": "benchmarks/runner/jetson_bench.py",
-  "launcher": "scripts/run-jetson-bench.sh",
+  "name": "jetson-ai-lab-protocol-h100-1.0.0",
+  "protocol_version": "1.0.0",
+  "generated_utc": "2026-12-31T17:31:24+00:00",
+  "derived_from": "xcesco/efestoai-thor-qwen4 jetson-ai-lab-protocol-T01 (2026-12-27): identical workloads, metric definitions, percentile convention and JSONL schema; H100 endpoint adaptation documented in README.md / README.en.md",
+  "client": "benchmarks/runner/h100_bench.py",
+  "launcher": "scripts/run-benchmark.sh",
   "repeatable_commands": {
-    "full_protocol_pico": "./scripts/run-jetson-bench.sh benchmarks/results/<run-id> --suites throughput,speedbench,longctx --concurrency 1,8 --replicates 3",
-    "c4_extension": "./scripts/run-jetson-bench.sh benchmarks/results/<run-id>-c4 --suites throughput --concurrency 4 --replicates 3",
-    "vllm_official": "PICO_PORT=<port> JB_RUNTIME=vllm JB_MODEL=<served-id> ./scripts/run-jetson-bench.sh benchmarks/results/<run-id>-vllm --suites throughput,speedbench,longctx --concurrency 1,8 --replicates 3",
+    "distribution_campaign": "CONCURRENCY=1,2,4,8 REPLICATES=3 make benchmark RUN_ID=<run-id>",
+    "status": "make benchmark-status RUN_ID=<run-id>",
+    "direct": "python3 -I benchmarks/runner/h100_bench.py --base-url https://127.0.0.1:8000 --insecure --model qwen4 --key-file <install-dir>/secrets/api-key --suites throughput,speedbench,longctx --concurrency 1,2,4,8 --replicates 3 --output-dir benchmarks/results/<run-id>",
     "freeze_speedbench": "python3 benchmarks/runner/freeze_speedbench.py --qualitative-parquet <sb.parquet> --cnn-test-parquet <cnn.parquet> --outdir benchmarks/workloads/speedbench",
     "regen_throughput_prompts": "python3 benchmarks/runner/gen_throughput_prompts.py --seed 42 --num-prompts 50 --input-tokens 2048 --out benchmarks/workloads/throughput/throughput_random_seed42.json",
-    "tests": "python3 -m pytest tests/jetson-bench -v"
+    "tests": "python3 -m pytest tests/bench -v"
   },
   "checksums": {
     "benchmarks/workloads/speedbench/writing.jsonl": {
@@ -42,37 +43,29 @@
       "sha256": "8155befd985cb49d0b5e7c949f6bd7e04b12636b5036c4173870a1bdf6bda6db",
       "bytes": 1261471
     },
-    "benchmarks/workloads/longctx_262144_seed7_p25.json": {
-      "sha256": "045d1a05e2e46550e2d1e7189790d64b5f2a2a089db2aa40d8713dad5298e8e5",
-      "bytes": 1050207
+    "benchmarks/runner/h100_bench.py": {
+      "sha256": "6eac68880f155746b686129240f674312f78681c49a772500672e9f71b885012",
+      "bytes": 36254
     },
-    "benchmarks/workloads/longctx_8192.json": {
-      "sha256": "bf63a608f26df32c46104251a29f0f8b643e9ebd7a7bac7d3ee15e6e69eb535f",
-      "bytes": 33868
+    "scripts/run-benchmark.sh": {
+      "sha256": "33cb35766763353203b2458fe940007cdc10126785dc68a1265a0589da17133d",
+      "bytes": 2731
     },
-    "benchmarks/runner/jetson_bench.py": {
-      "sha256": "90e23cb6589ff4b0432cf5b1aa6c274aff065ba7388f1d670594629b4292649a",
-      "bytes": 35693
+    "scripts/benchmark-status.sh": {
+      "sha256": "d37856bc66d49d8223d4c1f57c4beaa812e749b6c050cc7ca0c74e65d3fd4e16",
+      "bytes": 2575
     },
-    "benchmarks/runner/freeze_speedbench.py": {
-      "sha256": "97e618d04079a21a288a08d68e6a28d9f7f789d3c129a716bcaef2e2af68a38e",
-      "bytes": 6277
+    "tests/bench/test_h100_bench.py": {
+      "sha256": "d8a85b618f4eafb754145d48c80153b6649e7baedc2424f1d280efac9cb754b9",
+      "bytes": 18341
     },
-    "benchmarks/runner/gen_throughput_prompts.py": {
-      "sha256": "413cc9f301140fa6f600129f008468bc09c243dcf0c14b93344bfc8c76346b81",
-      "bytes": 5045
+    "benchmarks/protocol/README.md": {
+      "sha256": "f1b3d8e1606efb1ced1c71df160193ada6e29e3c3de7996e0ffb72aa0f979c11",
+      "bytes": 6120
     },
-    "benchmarks/runner/gen_long_context.py": {
-      "sha256": "ede194b0ee185cc3b67d9edd1c4a29dac9d0d2442cc6069a1c4d9a4d410526f0",
-      "bytes": 5199
-    },
-    "scripts/run-jetson-bench.sh": {
-      "sha256": "731d795b6e50669b6b5c8228a8c5a1ed925f1a07b9387e64a2916d416cd4f74c",
-      "bytes": 2237
-    },
-    "tests/jetson-bench/test_jetson_bench.py": {
-      "sha256": "2ce6ac7685b89477c32eb9105d534586ccf14cf1eb9afa2dbfbce4b5fcf00aae",
-      "bytes": 18303
+    "benchmarks/protocol/README.en.md": {
+      "sha256": "5ccfc647eaa2ad3ba3398e3c7267e073a8677fcfa5dd864d6bdc510aab13fe72",
+      "bytes": 5961
     }
   }
 }

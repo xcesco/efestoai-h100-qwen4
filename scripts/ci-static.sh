@@ -2,7 +2,8 @@
 # ci-static.sh — static CI without GPU/service (make test-ci):
 #   1. bash -n on every shell script in the repo
 #   2. shellcheck (when installed) on every shell script
-#   3. python3 -m py_compile on every python file
+#   3. python3 -m py_compile on every python file + pytest tests/bench
+#      (bench-client suite against a mock SSE server — no GPU)
 #   4. jq validation of the JSON artifacts (manifests, workload checksums)
 #   5. scripts/verify-pins.sh (pin coherence; needs the submodule)
 #   6. tests/github-workflow/run-tests.sh (mock-gh protocol tests)
@@ -36,13 +37,23 @@ else
     printf '[SKIP] shellcheck not installed (apt install shellcheck)\n'
 fi
 
-# 3. python compile.
+# 3. python compile + bench-client tests (mock SSE server, no GPU).
 py_fail=0
 while IFS= read -r f; do
     [ -n "$f" ] || continue
     python3 -I -m py_compile "$f" 2>/dev/null || { bad "py_compile: $f"; py_fail=$((py_fail + 1)); }
 done <<< "$py_files"
 [ "$py_fail" = 0 ] && ok "py_compile: all python files ($(wc -l <<< "$py_files") files)"
+if python3 -m pytest --version >/dev/null 2>&1; then
+    if python3 -m pytest tests/bench -q >/tmp/efestoai-ci-pytest.log 2>&1; then
+        ok "bench client tests (pytest tests/bench): $(tail -1 /tmp/efestoai-ci-pytest.log)"
+    else
+        bad "bench client tests (see /tmp/efestoai-ci-pytest.log)"
+        tail -5 /tmp/efestoai-ci-pytest.log >&2
+    fi
+else
+    printf '[SKIP] pytest not installed (python3 -m pip install --user pytest)\n'
+fi
 
 # 4. JSON artifacts.
 json_fail=0

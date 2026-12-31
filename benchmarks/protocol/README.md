@@ -1,73 +1,69 @@
-# Protocollo benchmark Jetson AI Lab (T01, Epic #26)
+# Protocollo benchmark Jetson AI Lab — EfestoAI H100 Qwen4
 
-[English](README.en.md) · **Italiano**
+**Italiano** · [English](README.en.md)
 
-Client unico `benchmarks/runner/jetson_bench.py` per entrambi i runtime:
-**EfestoAI Pico** (API OpenAI-compat port 8000, Bearer key) e **vLLM
-ufficiale** (OpenAI server). Stesso calendario di richieste, stesse
-definizioni di metriche, stessa post-elaborazione.
+Client unico `benchmarks/runner/h100_bench.py` (stdlib Python 3, nessun
+container, nessun `vllm bench serve`) contro il gateway del servizio:
+API OpenAI-compat su porta 8000 in HTTPS self-signed, Bearer key obbligatoria.
+Stesso calendario di richieste, stesse definizioni di metriche e stessa
+post-elaborazione del protocollo Thor (`xcesco/efestoai-thor-qwen4`,
+`jetson-ai-lab-protocol-T01` del 2026-12-27): methodologia NVIDIA
+genai-benchmarking + skill `jetson-llm-benchmark` + dataset SPEED-Bench
+congelati, adattati agli endpoint del motore Perence su H100.
 
-## Perché un adattatore Python e non `vllm bench serve`
+## Adattamento H100 (endpoint verificati live, 2026-12-31)
 
-Il tutorial NVIDIA e la skill `jetson-llm-benchmark` usano
-`vllm bench serve` dentro un container separato pinned
-(`vllm/vllm-openai:latest` su Thor). Su Odino il client non è installato
-nativamente e il container va avviato a parte; la issue #27 consente
-esPLICITAMENTE l'adattatore minimale Python quando la CLI non è verificabile
-in situ. L'adattatore riproduce le definizioni del tutorial:
-`--num-prompts 50`, input 2048 / output 128, max-concurrency 1 e 8,
-arrivi continui (closed loop), warmup pass escluso dai risultati,
-throughput = token generati totali / durata complessiva della prova.
-T02 può rieseguire il reference `vllm bench serve` nel container come
-verifica incrociata (handoff nel report `reports/jetson-ai-lab/T01.md`).
+- **Solo `/v1/chat/completions`**: il motore Perence non espone
+  `/v1/completions` né `/v1/messages` (404 documentati). La suite
+  `throughput` viaggia quindi sul chat endpoint con terminazione NATURALE
+  e cap `max_tokens` (default 128): `ignore_eos` non esiste su questo
+  motore. `completion_tokens` e `finish_reason` reali sono registrati per
+  richiesta (divergenza dichiarata dal client Thor, dove la suite
+  throughput usava `/v1/completions` + `ignore_eos`).
+- **Reasoning**: il modello DFlash2 ragiona; i delta `reasoning_content`
+  contano come delta (TTFT/ITL = primo delta di QUALSIASI tipo, stessa
+  policy del client Thor).
+- **TLS self-signed**: il gateway genera il certificato a ogni avvio;
+  il client accetta `--insecure` (l'anchor di fiducia è il token API,
+  non il certificato).
+- **Concorrenza di distribuzione**: default C1/C2/C4/C8 (requisito §15);
+  il protocollo completo Thor (C1+C8, 3 repliche) resta disponibile come
+  knob `CONCURRENCY=1,8 REPLICATES=3`.
 
 ## Suite
 
 | Suite | Endpoint | Input | Output | Richieste | Concorrenza | EOS |
 |---|---|---|---|---|---|---|
-| `throughput` | `/v1/completions` | word-soup seeded ~2048 tok | 128 (`ignore_eos`) | 50/replica | C1, C8 (+C4 estensione) | forzata |
-| `speedbench/writing` | `/v1/chat/completions` | subset congelato (80) | ≤256 | 80/replica | C1, C8 | naturale |
-| `speedbench/summarization` | `/v1/chat/completions` | subset congelato (80) | ≤256 | 80/replica | C1, C8 | naturale |
-| `longctx` 32K/128K/255K | `/v1/chat/completions` | workload `longctx_*.json` | ≤64 | 2 probe/replica (cold+warm espliciti) | C1 | naturale |
+| `throughput` | `/v1/chat/completions` | word-soup seeded ~2048 tok (target) | ≤128 (cap, naturale) | 50/replica | C1,C2,C4,C8 (default) | naturale |
+| `speedbench/writing` | `/v1/chat/completions` | subset congelato (80) | ≤256 (cap, naturale) | 80/replica | C1,C2,C4,C8 | naturale |
+| `speedbench/summarization` | `/v1/chat/completions` | subset congelato (80) | ≤256 (cap, naturale) | 80/replica | C1,C2,C4,C8 | naturale |
+| `longctx` 32K/128K/255K | `/v1/chat/completions` | workload `longctx_*.json` | ≤64 (cap, naturale) | 2 probe/replica (cold+warm espliciti) | C1 | naturale |
 
-Repliche: minimo 3 (`--replicates 3` default). Warmup: throughput 10
-richieste (convenzione skill NVIDIA), speedbench 2; entrambi registrati con
-`phase="warmup"` ed esclusi dalle statistiche. Seed 42, temperature 0,
-timeout 600 s/request configurabile.
+Repliche: default 1 (`REPLICATES=3` per il protocollo completo). Warmup:
+throughput 10 richieste (convenzione skill NVIDIA), speedbench 2; entrambi
+registrati con `phase="warmup"` ed esclusi dalle statistiche. Seed 42,
+temperature 0, timeout 600 s/request configurabile. I workload
+(speedbench + throughput + longctx) sono gli STESSI file congelati del
+protocollo Thor — checksum in `manifest.json`.
 
-## Definizione metriche (vincolanti)
+## Definizione metriche (vincolanti, invariate dal protocollo Thor)
 
-- **output tok/s** (suite) = token generati totali (campi `usage`) / durata
-  della finestra (prima richiesta → ultima fine). Include TTFT: metrica di
-  serving pratica, come nel tutorial NVIDIA.
+- **Output tok/s** (suite) = token generati totali (campi `usage`) /
+  durata della finestra (prima richiesta → ultima fine). Include TTFT:
+  metrica di serving pratica, come nel tutorial NVIDIA.
 - **TTFT** = invio richiesta → primo delta non vuoto.
 - **ITL** = latenza inter-chunk (livello chunk: un chunk può portare più
   token — divergenza dichiarata dal per-token ITL di `vllm bench serve`).
 - **TPOT** = (e2e − TTFT) / (completion_tokens − 1) per richiesta; è la
-  stima di decode puro consentita (il campo storico `decode_tps` di
-  `bench_runner.py` NON viene riciclato come decode puro).
+  stima di decode puro consentita.
 - **E2E**, successi/errori, token reali (`usage`), `finish_reasons`,
   `cached_tokens`, `reasoning_tokens`.
-- **Percentili (convenzione congelata T01)**: TTFT ha mean/p50/p95/p99;
-  TPOT, ITL ed E2E hanno mean/p50/p99 — il p95 è calcolato solo per TTFT
-  (per le altre metriche il campione per-request è esiguo e la convenzione
-  T01 non viene mutata a T02).
+- **Percentili (convenzione congelata)**: TTFT ha mean/p50/p95/p99;
+  TPOT, ITL ed E2E hanno mean/p50/p99 — il p95 è calcolato solo per TTFT.
 - I conteggi token vengono **sempre** dai campi `usage` (mai dal numero di
   eventi SSE); `stream_options.include_usage=true`.
 
-## Policy EOS (verificata su Pico v0.14 live, 2026-12-27)
-
-- `/v1/completions` su Pico **non emette mai EOS**: l'output è sempre
-  esattamente `max_tokens` (`finish_reason="length"` anche con prompt banali)
-  → la suite throughput ha output fisso 128 garantito; `ignore_eos=true`
-  viene inviato ugualmente (vLLM lo onora).
-- `/v1/chat/completions` su Pico **rispetta EOS** (`finish_reason="stop"`
-  su output brevi) e `ignore_eos` risulta ignorato → speedbench/longctx
-  usano terminazione naturale con cap 256/64; il `finish_reason` reale e i
-  token effettivi sono registrati per richiesta (non si dichiarano 128/256
-  effettivi se diversi).
-
-## Risultati grezzi (schema JSONL)
+## Risultati grezzi (schema JSONL, invariato)
 
 `raw-results.jsonl`, una riga per record, `schema: 1`:
 
@@ -81,40 +77,42 @@ timeout 600 s/request configurabile.
   usage_missing`; per longctx anche `workload_id` e `observed_cache`
   (cold/warm **osservato** via `cached_tokens`, mai assunto). Percentili
   per unità: `ttft_s` mean/p50/p95/p99; `tpot_s`/`itl_s`/`e2e_s`
-  mean/p50/p99 (p95 solo TTFT — vedi "Definizione metriche").
+  mean/p50/p99 (p95 solo TTFT).
 
 Riepiloghi: `summary.json` (mediane per unità su repliche), `summary.csv`
 (una riga per unità), `manifest.json` (protocollo + checksum workload +
-git + ambiente; chiave API mascherata). `checkpoints.json` abilita il
-resume: ri-eseguire lo stesso comando salta le unità completate
-(`--force` per rifare tutto, `--no-resume` per ignorare).
+ambiente; chiave API mascherata). `checkpoints.json` abilita il resume:
+ri-eseguire lo stesso comando salta le unità completate (`--force` per
+rifare tutto, `--no-resume` per ignorare).
 
 ## Lancio ripetibile
 
 ```bash
-# protocollo completo sul servizio live Pico (C1+C8, 3 repliche)
-./scripts/run-jetson-bench.sh benchmarks/results/<run-id>
+# campagna di distribuzione (C1,C2,C4,C8; detached + resumable)
+make benchmark                     # RUN_ID/CONCURRENCY/REPLICATES/SUITES via env
 
-# estensione C4
-./scripts/run-jetson-bench.sh benchmarks/results/<run-id>-c4 \
-    --suites throughput --concurrency 4 --replicates 3
+# stato della campagna in corso/ultima
+make benchmark-status RUN_ID=<run-id>
 
-# vLLM ufficiale (server OpenAI su altra porta)
-PICO_PORT=<port> JB_RUNTIME=vllm JB_MODEL=<served-id> \
-    ./scripts/run-jetson-bench.sh benchmarks/results/<run-id>-vllm
+# equivalente, comando diretto (stesso output dir = resume)
+python3 -I benchmarks/runner/h100_bench.py \
+    --base-url https://127.0.0.1:8000 --insecure --model qwen4 \
+    --key-file <install-dir>/secrets/api-key \
+    --suites throughput,speedbench,longctx \
+    --concurrency 1,2,4,8 --replicates 1 \
+    --output-dir benchmarks/results/<run-id>
 
-# test automatici (mock SSE, nessuna GPU)
-python3 -m pytest tests/jetson-bench -v
+# test automatici del client (mock SSE, nessuna GPU)
+python3 -m pytest tests/bench -v
 ```
 
-Nessun segreto nel repository: chiave via env `PICO_API_KEY`/`BENCH_API_KEY`,
-`--key-file` o fallback `<repo>/.env` (mai committato, mai nei log).
+Nessun segreto nel repository: chiave via env `EFESTOAI_API_KEY` /
+`BENCH_API_KEY`, `--api-key` o `--key-file` (mai committata, mai nei log).
 
-## Fonti NVIDIA congelate (2026-12-27)
+## Fonti NVIDIA congelate (provenienza: repo Thor, 2026-12-27)
 
-Vedi `reports/jetson-ai-lab/T01.md` § Fonti: tutorial genai-benchmarking,
-pagina modello Qwen4-35B-A3B, `NVIDIA-AI-IOT/jetson-ai-lab` (rev
-`1291c46b...`), skill `NVIDIA/skills` `jetson-llm-benchmark` (rev
-`6082b69f...`), dataset `nvidia/SPEED-Bench` (rev `9a5e0b3e...`) e
-`abisee/cnn_dailymail` (rev `96df5e68...`). Checksum dei file congelati in
-`manifest.json` (rigenerabile con `./scripts/bench-protocol-manifest.sh`).
+Tutorial genai-benchmarking, pagina modello Qwen4-35B-A3B,
+`NVIDIA-AI-IOT/jetson-ai-lab` (rev `1291c46b...`), skill `NVIDIA/skills`
+`jetson-llm-benchmark` (rev `6082b69f...`), dataset `nvidia/SPEED-Bench`
+(rev `9a5e0b3e...`) e `abisee/cnn_dailymail` (rev `96df5e68...`).
+Checksum dei file congelati in `manifest.json`.
