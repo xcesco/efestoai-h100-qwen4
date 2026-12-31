@@ -1,0 +1,23 @@
+# 0001 — accept H100 NVL alongside H100 SXM 80GB HBM3
+#
+# EfestoAI: the reference H100 node is an H100 NVL (95 GB). Upstream
+# machine.cuh rejects any PERENCE_HOPPER device whose name is not
+# "H100 80GB HBM3". Minimal diff: also accept "H100 NVL" (same
+# sm_90 / 132-SM / >=78 GB checks). Uncommitted local change in the
+# reference build; baked into the published image.
+diff --git a/crates/perence-a100/kernels/machine.cuh b/crates/perence-a100/kernels/machine.cuh
+index c163b63..607d83f 100644
+--- a/crates/perence-a100/kernels/machine.cuh
++++ b/crates/perence-a100/kernels/machine.cuh
+@@ -169,8 +169,9 @@ struct Device {
+         check(cudaGetDeviceProperties(&props,0));
+ #ifdef PERENCE_HOPPER
+         if(props.major!=9 || props.minor!=0 || props.multiProcessorCount!=132 ||
+-           props.totalGlobalMem<(78ull<<30) || !strstr(props.name,"H100 80GB HBM3"))
+-            throw std::runtime_error("requires an entire H100 SXM 80GB HBM3");
++           props.totalGlobalMem<(78ull<<30) || (!strstr(props.name,"H100 80GB HBM3") &&
++            !strstr(props.name,"H100 NVL")))
++            throw std::runtime_error("requires an entire H100 SXM 80GB HBM3 or H100 NVL");
+ #else
+         if(props.major!=8 || props.minor!=0 || props.multiProcessorCount!=108 ||
+            props.totalGlobalMem<(78ull<<30) || !strstr(props.name,"A100-SXM4-80GB"))

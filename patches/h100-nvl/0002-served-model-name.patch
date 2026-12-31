@@ -1,0 +1,131 @@
+# 0002 — served model name override (--served-name)
+#
+# EfestoAI: the distribution must expose the model alias "qwen4" in every
+# API surface (/v1/models, chat completions, /health), while upstream
+# derives the served id from the weight format ("Qwen4-35B-A3B-FP8").
+# Minimal change: new optional --served-name flag; default behaviour and
+# the 5-arg router() used by the test-suite are unchanged. Type widening
+# &'static str -> String along Server/Generation; no logic changes.
+# Applied by the Dockerfile builder on top of upstream a2c1e65.
+diff --git a/crates/perence-a100/src/http.rs b/crates/perence-a100/src/http.rs
+index 699f93e..4c95d5c 100644
+--- a/crates/perence-a100/src/http.rs
++++ b/crates/perence-a100/src/http.rs
+@@ -163,6 +163,7 @@ pub async fn serve_with_limits(
+     max_seq_len: usize,
+     max_concurrent_slots: usize,
+     format: Format,
++    served: Option<String>,
+ ) -> anyhow::Result<()> {
+     let bind = listener.local_addr()?.ip();
+     let listener = listener.tap_io(|stream| {
+@@ -170,7 +171,7 @@ pub async fn serve_with_limits(
+     });
+     axum::serve(
+         listener,
+-        router_for(tok, tx, max_seq_len, max_concurrent_slots, bind, format),
++        router_for(tok, tx, max_seq_len, max_concurrent_slots, bind, format, served),
+     )
+     .await?;
+     Ok(())
+@@ -190,6 +191,7 @@ pub fn router(
+         max_concurrent_slots,
+         bind,
+         Format::Int8,
++        None,
+     )
+ }
+ 
+@@ -200,9 +202,10 @@ pub fn router_for(
+     max_concurrent_slots: usize,
+     bind: std::net::IpAddr,
+     format: Format,
++    served: Option<String>,
+ ) -> Router {
+     let server = Arc::new(Server {
+-        model: format.model_id(),
++        model: served.unwrap_or_else(|| format.model_id().to_owned()),
+         tok,
+         tx,
+         max_seq_len,
+diff --git a/crates/perence-a100/src/http/output.rs b/crates/perence-a100/src/http/output.rs
+index 9f3ebac..75e2229 100644
+--- a/crates/perence-a100/src/http/output.rs
++++ b/crates/perence-a100/src/http/output.rs
+@@ -34,7 +34,7 @@ pub(super) fn next_id() -> u64 {
+ 
+ pub(super) struct Generation {
+     pub rx: Inbox,
+-    model: &'static str,
++    model: String,
+     pub id: String,
+     pub stream: bool,
+     pub cached: usize,
+@@ -99,7 +99,7 @@ impl Generation {
+         stream: bool,
+         include_usage: bool,
+         tok: &Qwen4Tokenizer,
+-        model: &'static str,
++        model: String,
+     ) -> Self {
+         Self {
+             model,
+diff --git a/crates/perence-a100/src/http/request.rs b/crates/perence-a100/src/http/request.rs
+index d18d5de..0df8a4d 100644
+--- a/crates/perence-a100/src/http/request.rs
++++ b/crates/perence-a100/src/http/request.rs
+@@ -72,7 +72,7 @@ pub(super) fn retention(raw: &Value) -> Option<u64> {
+ }
+ 
+ pub(super) struct Server {
+-    pub model: &'static str,
++    pub model: String,
+     pub tok: Arc<Qwen4Tokenizer>,
+     pub tx: mpsc::Sender<Job>,
+     pub max_seq_len: usize,
+@@ -362,7 +362,7 @@ impl Server {
+             req.stream,
+             usage,
+             self.tok.as_ref(),
+-            self.model,
++            self.model.clone(),
+         );
+         Ok((
+             Prepared {
+diff --git a/crates/perence-a100/src/runtime.rs b/crates/perence-a100/src/runtime.rs
+index 025bc19..ad7695d 100644
+--- a/crates/perence-a100/src/runtime.rs
++++ b/crates/perence-a100/src/runtime.rs
+@@ -29,7 +29,7 @@ pub fn start(format: Format) -> Result<()> {
+ #[tokio::main(flavor = "multi_thread", worker_threads = 4)]
+ async fn run(start: Instant, local_cpus: usize, format: Format) -> Result<()> {
+     let mut args = std::env::args().skip(1);
+-    let image=args.next().context("usage: SERVER IMAGE TOKENIZER_DIR [--kv-dtype fp8|bf16] [--port N] [--host IP] [--slots N] [--prefixes N] [--capacity N] [--chunk N] [--active-chunk N] [--draft N] [--shortlist N] [--no-graphs] [--timings] [--resume-dir DIR --resume-key FILE]")?;
++    let image=args.next().context("usage: SERVER IMAGE TOKENIZER_DIR [--kv-dtype fp8|bf16] [--port N] [--host IP] [--slots N] [--prefixes N] [--capacity N] [--chunk N] [--active-chunk N] [--draft N] [--shortlist N] [--no-graphs] [--timings] [--served-name NAME] [--resume-dir DIR --resume-key FILE]")?;
+     let dir = args.next().context("missing tokenizer directory")?;
+     let mut host = IpAddr::V4(Ipv4Addr::LOCALHOST);
+     let mut port = 8000u16;
+@@ -39,6 +39,7 @@ async fn run(start: Instant, local_cpus: usize, format: Format) -> Result<()> {
+     let mut cache = format.cache(None)?;
+     let mut dir_resume = None;
+     let mut key_resume = None;
++    let mut served_name = None;
+     let mut cfg = Config {
+         format,
+         slots: 64,
+@@ -67,6 +68,7 @@ async fn run(start: Instant, local_cpus: usize, format: Format) -> Result<()> {
+             "--no-graphs" => graphs = false,
+             "--resume-dir" => dir_resume = Some(PathBuf::from(value()?)),
+             "--resume-key" => key_resume = Some(PathBuf::from(value()?)),
++            "--served-name" => served_name = Some(value()?),
+             "--timings" => cfg.timings = true,
+             _ => bail!("unknown flag {flag}"),
+         }
+@@ -169,6 +171,7 @@ async fn run(start: Instant, local_cpus: usize, format: Format) -> Result<()> {
+         cfg.capacity,
+         cfg.slots,
+         format,
++        served_name,
+     ));
+     tokio::select! {
+         r=worker.run(rx)=>r?,

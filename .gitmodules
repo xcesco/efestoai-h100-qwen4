@@ -1,0 +1,4 @@
+[submodule "upstream/perence"]
+	path = upstream/perence
+	url = https://github.com/PcificLtd/perence.git
+	branch = main
