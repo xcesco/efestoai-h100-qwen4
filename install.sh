@@ -493,10 +493,14 @@ preflight() {
         fi
     fi
 
+    # Free space on the models filesystem. --check must stay non-mutating,
+    # so we do NOT mkdir $CFG_MODELS_DIR here; GNU df errors on a
+    # non-existent path, hence walk up to the nearest existing ancestor.
     # Disk: weights + headroom on the models filesystem (image sizes are
     # informational — docker pulls onto its own root). floor() keeps the
     # jq branch identical to the python fallback's int().
-    local min_free free_gib
+    local min_free free_gib p="$CFG_MODELS_DIR"
+    while [ ! -d "$p" ] && [ "$p" != "/" ]; do p="$(dirname "$p")"; done
     if command -v jq >/dev/null 2>&1; then
         min_free="$(jq -r "(.releases[\"${CFG_RELEASE}\"].disk.weights_gib + .releases[\"${CFG_RELEASE}\"].disk.headroom_gib) | floor" "$MANIFEST_FILE")"
     else
@@ -507,11 +511,9 @@ disk=d["releases"][sys.argv[2]]["disk"]
 print(int(disk["weights_gib"]+disk["headroom_gib"]))
 ' "$MANIFEST_FILE" "$CFG_RELEASE")"
     fi
-    # df resolves non-existent paths against the nearest existing ancestor,
-    # so --check stays non-mutating (no mkdir here).
-    free_gib="$(df -Pk "$CFG_MODELS_DIR" 2>/dev/null | awk 'NR==2 {printf "%d", $4/1048576}')"
+    free_gib="$(df -Pk "$p" 2>/dev/null | awk 'NR==2 {printf "%d", $4/1048576}')"
     if [ -n "$free_gib" ] && [ "$free_gib" -lt "${min_free:-84}" ] 2>/dev/null; then
-        die "only ${free_gib} GiB free on the models filesystem — need ~${min_free} GiB (73.32 GiB weights + headroom); free space or move the install with --dir/--models-dir"
+        die "only ${free_gib} GiB free on the models filesystem — need ~${min_free} GiB (weights + headroom from the manifest); free space or move the install with --dir/--models-dir"
     fi
     log "  disk: ${free_gib:-?} GiB free on the models filesystem (need ~${min_free:-84} GiB)"
 
