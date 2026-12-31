@@ -395,6 +395,18 @@ load_state() {
 # terminal (nohup, cron, CI): test openability, not existence.
 have_tty() { (exec 9<>/dev/tty) 2>/dev/null; }
 
+# port_conflict <port> — rc 0 when 127.0.0.1:<port> is occupied by
+# something OTHER than the install's own container (which legitimately
+# republishes the port on --update/--configure). `docker port` prints
+# "8000/tcp -> 0.0.0.0:PORT": the published port is the line END.
+port_conflict() {
+    local p="$1"
+    docker port "$CFG_CONTAINER" 2>/dev/null | grep -qE ":$p\$" && return 1
+    (exec 3<>"/dev/tcp/127.0.0.1/$p") 2>/dev/null || return 1
+    exec 3>&- 3<&- || true
+    return 0
+}
+
 # prompt <var> <question> <default> — tty prompt; empty answer keeps default.
 # With `curl | bash` stdin is the script: prompts read /dev/tty when present.
 prompt() {
@@ -488,14 +500,9 @@ preflight() {
         log "  ram: ${ram_gib} GiB"
     fi
 
-    # Port availability (the gateway binds HOST:PORT) — skipped when the
-    # container is ALREADY published on that port (--check on a live install).
-    if ! docker port "$CFG_CONTAINER" 2>/dev/null | grep -q ":$CFG_PORT->"; then
-        if (exec 3<>"/dev/tcp/127.0.0.1/$CFG_PORT") 2>/dev/null; then
-            exec 3>&- 3<&- || true
-            die "port $CFG_PORT is already in use on 127.0.0.1 (pick another with --port, or stop the occupying service)"
-        fi
-    fi
+    # Port availability (the gateway binds HOST:PORT) — see port_conflict.
+    port_conflict "$CFG_PORT" &&
+        die "port $CFG_PORT is already in use on 127.0.0.1 (pick another with --port, or stop the occupying service)"
 
     # Free space on the models filesystem. --check must stay non-mutating,
     # so we do NOT mkdir $CFG_MODELS_DIR here; GNU df errors on a

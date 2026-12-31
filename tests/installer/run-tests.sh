@@ -9,6 +9,7 @@
 #   4. acquire_lock — create, same-holder detection, stale takeover
 #   5. parse_args — option capture + unknown-option rejection
 #   6. full --dry-run on a temp dir (EFESTOAI_PREFLIGHT_GPU=warn): plan ok
+#   7. port_conflict — own-container skip vs real listener conflict
 #
 # Usage: ./tests/installer/run-tests.sh
 set -uo pipefail
@@ -136,6 +137,32 @@ grep -q "qwen.h8" "$out"              && ok "dry-run: checkpoint planned"  || ba
 grep -q "tokenizer/tiktoken.model" "$out" && ok "dry-run: tokenizer planned" || bad "dry-run: no tokenizer"
 grep -qE "token:" "$out"              && ok "dry-run: token plan printed"  || bad "dry-run: no token plan"
 grep -q "PRCH8F01\|magic" "$out" || true   # magic only verified on real download
+
+# --- 7. port_conflict: own-container skip vs real conflict ------------------------
+# Regression: `docker port` prints "8000/tcp -> 0.0.0.0:PORT" — the old
+# guard matched ":PORT->" (never) and the update path died claiming the
+# install's OWN container occupied the port.
+FAKEBIN="$D/fakebin"
+mkdir -p "$FAKEBIN"
+cat > "$FAKEBIN/docker" <<'EOF'
+#!/usr/bin/env bash
+# fake docker: `port <container>` prints the publish line of $FAKE_PUB.
+[ "$1" = "port" ] && { printf '8000/tcp -> 0.0.0.0:%s\n' "$FAKE_PUB"; exit 0; }
+exit 0
+EOF
+chmod +x "$FAKEBIN/docker"
+CFG_CONTAINER="efestoai-qwen4"
+# Listener on 8391 so the /dev/tcp probe succeeds for that port.
+python3 -I -m http.server 8391 --bind 127.0.0.1 >/dev/null 2>&1 &
+LPID=$!
+sleep 1
+rc="$( PATH="$FAKEBIN:$PATH" FAKE_PUB=8391 port_conflict 8391; echo $? )"
+eq "port_conflict: own container publishes the port -> free" "1" "$rc"
+rc="$( PATH="$FAKEBIN:$PATH" FAKE_PUB=8393 port_conflict 8391; echo $? )"
+eq "port_conflict: foreign listener on the port -> conflict" "0" "$rc"
+rc="$( PATH="$FAKEBIN:$PATH" FAKE_PUB=8393 port_conflict 8395; echo $? )"
+eq "port_conflict: nothing on the port -> free" "1" "$rc"
+kill "$LPID" 2>/dev/null; wait "$LPID" 2>/dev/null
 
 echo
 printf '=== installer tests: %d ok, %d fail ===\n' "$PASS" "$FAIL"
