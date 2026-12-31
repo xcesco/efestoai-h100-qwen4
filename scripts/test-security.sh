@@ -65,10 +65,11 @@ if docker inspect "$CONTAINER" >/dev/null 2>&1; then
     # tc_has/tc_lacks take FILE arguments (contract in test-common.sh).
     docker inspect -f '{{json .HostConfig.CapDrop}}' "$CONTAINER" > "$TC_TMPDIR/capdrop.txt"
     tc_has "container: cap_drop ALL" "ALL" "$TC_TMPDIR/capdrop.txt"
-    # Secrets mounted read-only.
-    docker inspect -f '{{range .Mounts}}{{.Destination}}:{{.RO}} {{end}}' "$CONTAINER" \
+    # Secrets mounted read-only. (Newer docker exposes Mounts[].Mode;
+    # the old .RO key is gone on compose v5 hosts.)
+    docker inspect -f '{{range .Mounts}}{{.Destination}}:{{.Mode}} {{end}}' "$CONTAINER" \
         > "$TC_TMPDIR/mounts.txt"
-    tc_has "container: /run/secrets mounted ro" "/run/secrets:true" "$TC_TMPDIR/mounts.txt"
+    tc_has "container: /run/secrets mounted ro" "/run/secrets:ro" "$TC_TMPDIR/mounts.txt"
     # Key never leaks into inspect (env/cmd) nor recent logs.
     insp="$(docker inspect "$CONTAINER")"
     tc_lacks "container: api key absent from docker inspect" "$TC_KEY" <(printf '%s' "$insp")
