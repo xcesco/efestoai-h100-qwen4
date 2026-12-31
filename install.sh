@@ -494,10 +494,11 @@ preflight() {
     fi
 
     # Disk: weights + headroom on the models filesystem (image sizes are
-    # informational — docker pulls onto its own root).
+    # informational — docker pulls onto its own root). floor() keeps the
+    # jq branch identical to the python fallback's int().
     local min_free free_gib
     if command -v jq >/dev/null 2>&1; then
-        min_free="$(jq -r '.releases[\"'"$CFG_RELEASE"'\"].disk.weights_gib + .releases[\"'"$CFG_RELEASE"'\"].disk.headroom_gib' "$MANIFEST_FILE")"
+        min_free="$(jq -r "(.releases[\"${CFG_RELEASE}\"].disk.weights_gib + .releases[\"${CFG_RELEASE}\"].disk.headroom_gib) | floor" "$MANIFEST_FILE")"
     else
         min_free="$(python3 -I -c '
 import json,sys
