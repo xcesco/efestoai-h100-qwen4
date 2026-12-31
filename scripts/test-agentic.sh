@@ -51,7 +51,7 @@ tc_payload "$TC_TMPDIR/t2.json" "{
        'function': {'name': '$A1_TOOL', 'arguments': '$(printf '%s' "$targs" | sed "s/\x27/\\\\\x27/g")'}}
     ]},
     {'role': 'tool', 'tool_call_id': 'call_1',
-     'content': '{"city": "London", "temp_c": 9, "condition": "light rain", "wind_kph": 24}'},
+     'content': '{\"city\": \"London\", \"temp_c\": 9, \"condition\": \"light rain\", \"wind_kph\": 24}'},
   ],
   'max_tokens': 256, 'temperature': 0, 'stream': False,
 }"
