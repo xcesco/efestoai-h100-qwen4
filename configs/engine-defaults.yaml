@@ -10,7 +10,7 @@
 # distribution build).
 
 product: efestoai-h100-qwen4
-release: 1.0.1               # image-size release; engine/preset identical to 1.0.0 (measured 2026-12-31)
+release: 1.1.0               # gateway transport release; engine/preset identical to 1.0.1 (verified 2027-01-01)
 platform:
   arch: linux/amd64          # H100-only distribution; installer refuses others
   gpu: "NVIDIA H100 NVL 96 GB | SXM 80 GB | PCIe 80 GB (Hopper sm_90a)"

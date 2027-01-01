@@ -96,3 +96,28 @@ entro la variazione run-to-run, e il cold boot ora è **4,2 s al ready**
 ±0,4% (rumore) — il motore è GPU-bound. **Il default resta
 `x86-64-v3`** (portabilità a parità di throughput); dettagli in
 [build-from-source.md](build-from-source.md).
+
+## Campagna di verifica — `verify-1.1.0-rc.1` (2027-01-01)
+
+Verifica indipendente PR #6/#7 (candidata 1.1.0-rc.1) sull'host H100
+nominale: immagine dev locale costruita dal merge (stesso motore
+`a2c1e65` + patch 0001/0002, binario engine identico alla build dev-1 di
+verifica e alla 1.0.1 salvo build-id/mtime della tabella cubin), suite
+`throughput` del protocollo congelato (C1/C2/C4/C8 × 3 repliche × 50
+richieste, in 2048 / out 128), **0 errori**; risultati grezzi in
+[`benchmarks/results/verify-1.1.0-rc.1/`](../benchmarks/results/verify-1.1.0-rc.1/).
+
+Token/s in output (mediana di 3 repliche) vs campagna `release-1.0.0`:
+
+| Carico | C1 | C2 | C4 | C8 |
+|---|---:|---:|---:|---:|
+| 1.0.0 (baseline) | 406,6 | 405,6 | 567,8 | 521,4 |
+| 1.1.0-rc.1 (candidata) | **445,1** | **466,5** | **574,7** | **583,4** |
+
+TTFT p50 candidata: 88–90 ms (C1), 239–243 ms (C2), 302–328 ms (C4),
+1261–1272 ms (C8) — migliorata o nel range baseline (98,4 / 252–254 /
+352–432 / 1214–1392 ms sulla 1.0.0). Nessuna regressione a nessun
+carico; il guadagno a C1/C2 è attribuito allo stato host/motore della
+finestra (il motore è binariamente identico). Dettaglio completo:
+report di verifica indipendente (ramo `verify-1.1.0-report`,
+`reports/verification-report-1.1.0-rc1.md`).

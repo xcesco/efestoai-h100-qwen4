@@ -93,3 +93,27 @@ within run-to-run variance, and cold boot is now **4.2 s to ready**
 within ±0.4% (noise) — the engine is GPU-bound. **Default stays
 `x86-64-v3`** (portability at equal throughput); details in
 [build-from-source.md](build-from-source.md).
+
+## Verification campaign — `verify-1.1.0-rc.1` (2027-01-01)
+
+Independent verification of PR #6/#7 (1.1.0-rc.1 candidate) on the
+reference H100 host: local dev image built from the merge (same engine
+`a2c1e65` + patches 0001/0002; engine binary identical to the dev-1
+verification build and to 1.0.1 apart from build-id/cubin-table mtimes),
+frozen-protocol `throughput` suite (C1/C2/C4/C8 × 3 replicates × 50
+requests, in 2048 / out 128), **0 errors**; raw results in
+[`benchmarks/results/verify-1.1.0-rc.1/`](../benchmarks/results/verify-1.1.0-rc.1/).
+
+Output tok/s (median of 3 replicates) vs the `release-1.0.0` campaign:
+
+| Load | C1 | C2 | C4 | C8 |
+|---|---:|---:|---:|---:|
+| 1.0.0 (baseline) | 406.6 | 405.6 | 567.8 | 521.4 |
+| 1.1.0-rc.1 (candidate) | **445.1** | **466.5** | **574.7** | **583.4** |
+
+Candidate TTFT p50: 88–90 ms (C1), 239–243 ms (C2), 302–328 ms (C4),
+1261–1272 ms (C8) — improved or within the 1.0.0 range (98.4 / 252–254
+/ 352–432 / 1214–1392 ms). No regression at any load; the C1/C2 gain is
+attributed to window host/engine state (the engine binary is identical).
+Full detail: independent verification report (branch
+`verify-1.1.0-report`, `reports/verification-report-1.1.0-rc1.md`).

@@ -29,7 +29,7 @@ esclusivamente. L'installer rifiuta qualsiasi altro host.
 
 [Installazione rapida](#installazione-rapida) · [API e OpenCode](#api-e-opencode) ·
 [Compilazione](#compilazione) ·
-[Release 1.0.1](https://github.com/xcesco/efestoai-h100-qwen4/releases/tag/1.0.1)
+[Release 1.1.0](https://github.com/xcesco/efestoai-h100-qwen4/releases/tag/1.1.0)
 
 ## Prestazioni su H100
 
@@ -83,7 +83,7 @@ scaricati separatamente dall'immagine Docker e montati in sola lettura.
 
 | Risorsa | Occupazione |
 |---|---:|
-| [Immagine Docker](install-manifest.json) | 0,64 GiB compressa / 0,91 GiB estratta (1.0.1, layer singolo; fissata nel manifest) |
+| [Immagine Docker](install-manifest.json) | 0,64 GiB compressa / 0,91 GiB estratta (1.1.0, layer singolo; fissata nel manifest) |
 | [Pesi dei modelli su disco](install-manifest.json) | 73,32 GiB |
 | Memoria GPU riservata (4 slot, KV condiviso 1M, FP8) | **47 GiB** (pesi 36,03 + KV 10,33 + indice 0,63) |
 | RAM host | **48 GiB minimo** — la tabella PLE n-gram (38,15 GiB) risiede in RAM host (mmap), non viene copiata in VRAM |
@@ -130,11 +130,12 @@ pesi sono scaricati con curl semplice.
 
 ### Avvio
 
-**Accesso di rete.** La release stabile 1.0.1 usa HTTPS con certificato
-self-signed temporaneo. La prossima immagine compatibile introdurrà HTTP
-come default per le nuove installazioni, con HTTPS opzionale. HTTP non
-cifra token e prompt: usalo solo su rete fidata e isolata, oppure scegli
-HTTPS. Per l'uso locale imposta il bind a `127.0.0.1`.
+**Accesso di rete.** La stabile 1.1.0 usa HTTP di default per le nuove
+installazioni, con TLS persistente opzionale (certificato self-signed con
+SAN oppure il tuo certificato/key PEM). Le installazioni migrate dalla
+1.0.1 tengono HTTPS. HTTP non cifra token e prompt: usalo solo su rete
+fidata e isolata, oppure scegli HTTPS. Per l'uso locale imposta il bind
+a `127.0.0.1`.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/xcesco/efestoai-h100-qwen4/master/install.sh | bash
@@ -259,12 +260,14 @@ idempotente; un aggiornamento fallito ripristina la configurazione
 precedente. `--check` reporta lo stato installato; `--dry-run` stampa il
 piano senza toccare nulla.
 
-## HTTP e HTTPS (prossima release)
+## HTTP e HTTPS
 
-Questi comandi richiedono un'immagine pubblicata con supporto
-`gateway_transport_version=1`. La release 1.0.1 non lo supporta.
+Questi comandi richiedono un'immagine transport-capable
+(`gateway_transport_version=1`): dalla 1.1.0. La 1.0.1 legacy tiene
+HTTPS con il compose legacy fissato; la prima migrazione ricrea il
+container una volta (chiave API e pesi conservati).
 
-Dalla cartella di installazione, dopo la pubblicazione, scarica l'installer:
+Dalla cartella di installazione, scarica l'installer:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/xcesco/efestoai-h100-qwen4/master/install.sh -o install.sh
