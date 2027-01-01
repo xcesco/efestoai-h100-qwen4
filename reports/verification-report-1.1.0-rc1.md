@@ -273,7 +273,8 @@ Nessuna anomalia con severità alta/media; nessun rework richiesto.
 4. **H100-only** per design: nessun test aarch64/altra GPU (fuori
    distribuzione).
 5. **Finestra di test**: la trial install è rimasta sulla candidata al
-   termine della finestra; keep-vs-rollback è decisione utente (§9).
+   termine della finestra (decisione utente registrata in §9); il registry
+   locale temporaneo è stato rimosso.
 6. Un solo host H100 NVL; lo stack unificato (~54 GiB GPU) e gli altri
    container host non sono stati toccati; l'engine della trial install è
    l'unico motore del perimetro.
@@ -288,15 +289,20 @@ certificato persistente; nessuna regressione misurabile vs 1.0.1/1.0.0
 (§5.6–5.7). Restano i gate di release ordinari (pubblicazione, pin digest,
 stable, note) — perimetro della fase di rilascio, non di questa verifica.
 
-Decisione finestra (utente): **mantenere** la trial install sulla candidata
-oppure rollback a 1.0.1 — da registrare a valle.
+Decisione finestra (utente, 2027-01-01): **trial install mantenuta sulla
+candidata 1.1.0-rc.1**; registry locale `localhost:5000` rimosso (immagine
+`d13fa8896fa2` conservata nello store locale). Sanity post-chiusura:
+container `healthy`, engine PID 761667 invariato, `/health` 200,
+`/v1/models` auth 200, VRAM motore 40 960 MiB. Rollback a 1.0.1 ancora
+possibile dalla directory `.installer-backup.*` finché non sovrascritta.
 
 ## 10. Riferimenti GitHub
 
 - Issue: #1, #2, #3, #4, #5 (tutte `ai:verified`) · PR: #6 (`2a96b62`),
   #7 (`7ee7c64`) — entrambe OPEN/MERGEABLE, nessuna merge/chiusura.
 - Questo report: ramo `verify-1.1.0-report` (base `9350ac0`), commit
-  `030d7e6` (report + evidenze) e `d974860` (risultati benchmark).
+  `030d7e6` (report + evidenze), `d974860` (risultati benchmark) e
+  aggiornamenti successivi dello stesso ramo.
 - Commenti di verifica: `ghw verify` su #1–#5 (verificatore
   `claude-verificatore-indipendente` ≠ implementatore «agente ChatGPT
   orchestratore unico») + commenti su PR #6
