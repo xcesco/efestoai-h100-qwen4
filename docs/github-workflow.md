@@ -139,7 +139,8 @@ ghw=scripts/github-workflow/ghw.sh
 
 $ghw help                           # aiuto completo del motore
 $ghw repo                           # slug del repository corrente (owner/repo)
-$ghw labels-init                    # crea/allinea le 7 label ai:* (idempotente)
+$ghw labels-init --repo xcesco/efestoai-h100-qwen4 # crea/allinea le 7 label ai:*
+# Senza --repo usa il repository del checkout. Ogni errore GitHub è visibile e restituisce exit nonzero.
 $ghw gate 12                        # solo controllo: esito OK/NEGATA (rc 0/2)
 $ghw deps 12                        # elenco dipendenze e soddisfazione
 $ghw start 12 --agent agente-x \    # gate → lock → ai:ready→ai:in-progress → commento → verifica
