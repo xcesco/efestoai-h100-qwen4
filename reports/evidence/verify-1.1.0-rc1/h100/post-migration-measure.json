@@ -1,0 +1,2 @@
+{"runs": [{"first_byte_s": 0.0226, "ttft_content_s": 0.0557, "total_s": 0.155, "content_deltas": 170, "reasoning_deltas": 29}, {"first_byte_s": 0.0146, "ttft_content_s": 0.0383, "total_s": 0.137, "content_deltas": 170, "reasoning_deltas": 27}, {"first_byte_s": 0.0137, "ttft_content_s": 0.051, "total_s": 0.149, "content_deltas": 170, "reasoning_deltas": 38}]}
+median: {"first_byte_s": 0.0146, "ttft_content_s": 0.051, "total_s": 0.149, "content_deltas": 170, "content_tok_s": 1143.0}
