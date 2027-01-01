@@ -26,7 +26,7 @@
 # =============================================================================
 set -euo pipefail
 
-SCRIPT_VERSION="1.0.1"
+SCRIPT_VERSION="1.1.0"
 REPO="xcesco/efestoai-h100-qwen4"
 SOURCE_REF="${EFESTOAI_SOURCE_REF:-master}"
 RAW_BASE="${EFESTOAI_RAW_BASE:-https://raw.githubusercontent.com/$REPO/$SOURCE_REF}"
@@ -34,7 +34,7 @@ HF_BASE="${EFESTOAI_HF_BASE:-https://huggingface.co}"
 # Pinned checksum of install-manifest.json at $SOURCE_REF. Release checklist
 # (docs/release.md): regenerate the manifest, then update this constant in
 # install.sh in the SAME commit.
-MANIFEST_SHA256="d32e93e9b4aa64754aed71fd2aa2d884da7dafa79d4654e808fa4d88b2910f40"
+MANIFEST_SHA256="0953399e077068a16f4ffba444cfff92090d69305fc567f099917278ee51656a"
 
 # --- defaults (the validated §6 preset) --------------------------------------
 DEF_DIR="./efestoai-h100-qwen4"
