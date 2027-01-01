@@ -8,7 +8,7 @@ commit** del file che cambia.
 
 - `make test-ci` verde (pins, bash -n, shellcheck, py_compile, pytest
   tests/bench, compose config, github-workflow).
-- `make test-installer` verde (28 check, no GPU).
+- `make test-installer` verde (31 check, no GPU).
 - Issue della milestone in `ai:verified`; note di rilascio in
   `reports/releases/release-notes-X.Y.Z.md` (numero + link GitHub +
   esito verificato per issue).

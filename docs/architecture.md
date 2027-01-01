@@ -95,7 +95,7 @@ stessa gerarchia di rete (tutto su loopback interno tranne il gateway
 | `GET /v1/realtime`, `/v1/ws`, `/v1/prewarm`, `/v1/cache/run/{run}` | engine: presenti (non pubblicati dal gateway test) |
 | `POST /v1/completions`, `/v1/messages`, `/v1/responses` | **404** (gap documentati del motore) |
 
-## Immagine (tre stage, tutti `--platform=linux/amd64`)
+## Immagine (quattro stage, tutti `--platform=linux/amd64`)
 
 1. **builder**: `nvidia/cuda:13.0.2-devel-ubuntu22.04` (digest pinnato) +
    Rust 1.101.0 pinnato; applica `patches/h100-nvl/*.patch` sul submodule
@@ -110,6 +110,16 @@ stessa gerarchia di rete (tutto su loopback interno tranne il gateway
    (`/opt/perence-h100`, `/opt/perence/{perence-hub,perence-probe,h100-pack}`),
    la web dist (`/web/`), i gateway script e l'entrypoint. **Nessun
    checkpoint, nessun tokenizer, nessun compilatore, nessuna cache.**
+   Dalla 1.0.1 il runtime è potato: restano solo
+   `libcudart`/`libcublas`/`libcublasLt` (chiusura `ldd` del motore;
+   nient'altro nell'immagine usa CUDA) e via `cuda-compat`, header, CLI
+   e docs dell'albero CUDA.
+4. **publish**: `FROM scratch` + `COPY --from=runtime / /` — UN layer
+   appiattito per il registry (lo stage runtime conserva i layer della
+   base CUDA; senza questa copia il layer grande delle librerie resterebbe
+   referenziato anche dopo il pruning). Ri-dichiara ENV/LABEL/ENTRYPOINT/
+   EXPOSE con i valori dello stage runtime; `--target runtime` resta
+   usabile per debugging.
 
 I pin si muovono insieme e `scripts/verify-pins.sh` li controlla
 (gitlink submodule == `ARG PERENCE_REF` == manifest; patch che applicano;

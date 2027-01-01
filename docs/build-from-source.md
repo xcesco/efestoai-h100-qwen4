@@ -47,7 +47,7 @@ Equivalente manuale:
 
 ```bash
 docker build \
-  --build-arg IMAGE_VERSION=1.0.0 \
+  --build-arg IMAGE_VERSION=1.0.1 \
   --build-arg BUILD_SHA="$(git rev-parse HEAD)" \
   --build-arg BUILD_DATE="$(date -u +%FT%TZ)" \
   --build-arg TARGET_CPU=x86-64-v3 \
@@ -56,7 +56,9 @@ docker build \
 
 Stage (tutti `--platform=linux/amd64`): **builder** (CUDA devel + Rust,
 patch + cargo), **web** (node 22, PerenceUI + patch), **runtime** (CUDA
-runtime + nginx + python3 + binari). Dettagli in
+runtime + nginx + python3 + binari, con pruning CUDA: solo
+libcudart/libcublas/libcublasLt) + **publish** (layer singolo
+appiattito, è l'immagine pubblicata). Dettagli in
 [architecture.md](architecture.md).
 
 ### Build nativa del workspace (senza Docker)
