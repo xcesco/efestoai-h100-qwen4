@@ -41,6 +41,15 @@ docker manifest inspect xcesco/efestoai-h100-qwen4:1.0.0   # digest remoto
 Il digest autoritativo è quello **remoto** (`docker manifest inspect`,
 index sha256) — non il locale.
 
+Descrizione della pagina Hub (inglese): sorgente in
+`reports/releases/dockerhub-description-X.Y.Z.md`, pubblicata con
+`PATCH https://hub.docker.com/v2/repositories/xcesco/efestoai-h100-qwen4/`
+(auth: `POST /v2/users/login/` con username+PAT → JWT, poi header
+`Authorization: JWT <token>`; Basic/PAT diretto viene rifiutato in
+scrittura). Vincoli: campo breve `description` max **100 byte**,
+`full_description` è il markdown della Overview. Verificare con la GET
+di rilettura e con la pagina renderizzata.
+
 ## 3. Re-pin del manifest (stesso commit)
 
 In `install-manifest.json`:
