@@ -4,6 +4,11 @@ on:
     paths:
       - "scripts/gateway/**"
       - "tests/gateway/**"
+      - "tests/installer/**"
+      - "install.sh"
+      - "install-manifest.json"
+      - "deploy/**"
+      - "scripts/check-installer.sh"
       - ".github/workflows/gateway-transport.yml"
   workflow_dispatch:
 permissions:
@@ -21,3 +26,8 @@ jobs:
           command -v nginx
       - name: Test HTTP, HTTPS, authentication and reload
         run: python3 -m unittest discover -s tests/gateway -v
+      - name: Test installer and reconfiguration
+        run: |
+          bash tests/installer/run-tests.sh
+          python3 -m unittest discover -s tests/installer -v
+          bash scripts/check-installer.sh

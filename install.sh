@@ -34,7 +34,7 @@ HF_BASE="${EFESTOAI_HF_BASE:-https://huggingface.co}"
 # Pinned checksum of install-manifest.json at $SOURCE_REF. Release checklist
 # (docs/release.md): regenerate the manifest, then update this constant in
 # install.sh in the SAME commit.
-MANIFEST_SHA256="91d571f4c92facc4c0c2b861833607c88ade639ef1ee08a04bb99b07d8dd9723"
+MANIFEST_SHA256="d32e93e9b4aa64754aed71fd2aa2d884da7dafa79d4654e808fa4d88b2910f40"
 
 # --- defaults (the validated §6 preset) --------------------------------------
 DEF_DIR="./efestoai-h100-qwen4"
@@ -78,9 +78,14 @@ SLOTS_OPT=""
 CAPACITY_OPT=""
 KV_OPT=""
 DRAFT_OPT=""
+DRAFT_SET=0
 MODELS_DIR_OPT=""
 SECRETS_DIR_OPT=""
 GPU_OPT=""
+PROTOCOL_OPT=""
+TLS_CERT_OPT=""
+TLS_KEY_OPT=""
+TLS_HOST_OPT=""
 
 # Resolved configuration (defaults -> state -> flags; flags win).
 CFG_DIR=""
@@ -99,6 +104,8 @@ CFG_GPU=""
 CFG_NODE_ID=""
 CFG_UID=""
 CFG_GID=""
+CFG_PROTOCOL=""
+CFG_TRANSPORT_VERSION=""
 CFG_TOKEN=""
 CFG_TOKEN_SOURCE=""       # preserved | file | stdin | tty | generated
 CFG_RELEASE=""
@@ -131,6 +138,8 @@ Modes:
                    back up config, fetch/verify artifacts BEFORE stopping the
                    service, recreate, health + smoke, automatic rollback on
                    failure. Same version => no-op (no restart).
+  --reconfigure    Change only gateway transport (no engine restart on a
+                   transport-capable installation). Use --http or --https.
   --configure      Reconfigure an existing install (port/slots/capacity/bind/
                    alias/kv-dtype/draft; prompts preselect the current
                    values; the matching options apply unattended). Preserves
@@ -148,7 +157,12 @@ Options (non-secret parameters; the token is NOT an option — see below):
   --container-name N    Container name (default efestoai-qwen4)
   --project-name P      Compose project name (default efestoai-qwen4)
   --alias A             Model alias served by the API (default qwen4)
-  --port P              Host HTTPS port of the gateway (default 8000)
+  --port P              Host gateway port (default 8000)
+  --http                Plain HTTP (default on transport-capable new installs).
+  --https               HTTPS; preserve or generate a persistent certificate.
+  --tls-cert F          Custom certificate/full chain PEM (with --tls-key).
+  --tls-key F           Custom unencrypted private key PEM (with --tls-cert).
+  --tls-hostname H      Additional DNS name for a new self-signed certificate.
   --bind B              Host bind address (default 0.0.0.0; auth is always
                         on). Use 127.0.0.1 for localhost-only access.
   --slots N             Concurrent KV contexts (default 4, range 1-256)
@@ -215,6 +229,14 @@ parse_args() {
             -h|--help) usage; exit 0 ;;
             --update) MODE="update" ;;
             --configure) MODE="configure" ;;
+            --reconfigure) MODE="transport" ;;
+            --http|--https)
+                local scheme="${1#--}"
+                [ -z "$PROTOCOL_OPT" ] || [ "$PROTOCOL_OPT" = "$scheme" ] || die "conflicting protocol flags"
+                PROTOCOL_OPT="$scheme" ;;
+            --tls-cert) need_value $# "$1"; TLS_CERT_OPT="$2"; shift ;;
+            --tls-key) need_value $# "$1"; TLS_KEY_OPT="$2"; shift ;;
+            --tls-hostname) need_value $# "$1"; TLS_HOST_OPT="$2"; shift ;;
             --check) MODE="check" ;;
             --dry-run) DRY_RUN=1 ;;
             --no-start) NO_START=1 ;;
@@ -243,7 +265,7 @@ parse_args() {
             --kv-dtype)
                 need_value $# "--kv-dtype"; KV_OPT="$2"; shift ;;
             --draft)
-                need_value $# "--draft"; DRAFT_OPT="$2"; shift ;;
+                need_value $# "--draft"; DRAFT_OPT="$2"; DRAFT_SET=1; shift ;;
             --models-dir)
                 need_value $# "--models-dir"; MODELS_DIR_OPT="$2"; shift ;;
             --secrets-dir)
@@ -388,6 +410,22 @@ load_state() {
     CFG_UID="$(state_get uid)"
     CFG_GID="$(state_get gid)"
     CFG_RELEASE="$(state_get release)"
+    CFG_PROTOCOL="$(state_get protocol)"
+    CFG_PROTOCOL="${CFG_PROTOCOL:-https}"
+    # The installed .env may have been edited deliberately; use its literal
+    # settings rather than sourcing shell code or reverting them to old state.
+    local pair key var value
+    for pair in EFESTOAI_CONTAINER_NAME:CFG_CONTAINER EFESTOAI_MODEL_ALIAS:CFG_ALIAS EFESTOAI_PORT:CFG_PORT EFESTOAI_BIND:CFG_BIND PERENCE_SLOTS:CFG_SLOTS PERENCE_CAPACITY:CFG_CAPACITY PERENCE_KV_DTYPE:CFG_KV_DTYPE PERENCE_DRAFT:CFG_DRAFT EFESTOAI_PROJECT_NAME:CFG_PROJECT EFESTOAI_MODELS_DIR:CFG_MODELS_DIR EFESTOAI_SECRETS_DIR:CFG_SECRETS_DIR NVIDIA_VISIBLE_DEVICES:CFG_GPU EFESTOAI_NODE_ID:CFG_NODE_ID EFESTOAI_UID:CFG_UID EFESTOAI_GID:CFG_GID; do
+        key="${pair%%:*}"; var="${pair#*:}"
+        if [ -f "$CFG_DIR/.env" ] && grep -q "^$key=" "$CFG_DIR/.env"; then
+            value="$(env_get "$key")"
+            case "$value" in
+                \"*\") value="${value:1:${#value}-2}" ;;
+                \'*\') value="${value:1:${#value}-2}" ;;
+            esac
+            printf -v "$var" '%s' "$value"
+        fi
+    done
     return 0
 }
 
@@ -576,20 +614,10 @@ fetch_manifest() {
             die "fetch failed: $RAW_BASE/deploy/docker-compose.yml"
         log "manifest: $RAW_BASE (sha256 ${sum:0:12}…)"
     fi
-    # Compose checksum pin (when not PINNED yet).
-    local pinned compose_sum
-    pinned="$(m_get .compose_sha256 compose_sha256)"
-    compose_sum="$(sha_of "$COMPOSE_SRC")"
-    if [ "$pinned" != "PIN-COMPOSE-SHA256" ] && [ "$pinned" != "$compose_sum" ]; then
-        die "deploy/docker-compose.yml sha256 mismatch (got $compose_sum, pinned $pinned)"
-    fi
-    # Release selection.
+    # Resolve release capability before choosing the compose artifact. Old
+    # published images cannot interpret gateway-transport or HTTP.
     CFG_STABLE="$(m_get .stable stable)"
-    if [ -n "$TARGET_VERSION" ]; then
-        CFG_RELEASE="$TARGET_VERSION"
-    else
-        CFG_RELEASE="$CFG_STABLE"
-    fi
+    CFG_RELEASE="${TARGET_VERSION:-$CFG_STABLE}"
     [ -n "$CFG_RELEASE" ] && [ "$CFG_RELEASE" != "null" ] ||
         die "manifest has no stable release"
     m_rel_field image_digest | grep -q '^sha256:' ||
@@ -598,6 +626,25 @@ fetch_manifest() {
         die "release $CFG_RELEASE is incomplete (no image_repo)"
     m_files | grep -q . ||
         die "release $CFG_RELEASE is incomplete (no model files)"
+    CFG_TRANSPORT_VERSION="$(m_rel_field gateway_transport_version)"
+    [ "$CFG_TRANSPORT_VERSION" = 1 ] || CFG_TRANSPORT_VERSION=0
+    local pinned compose_sum
+    if [ "$CFG_TRANSPORT_VERSION" = 1 ]; then
+        pinned="$(m_get .compose_sha256 compose_sha256)"
+    else
+        pinned="$(m_get .legacy_compose_sha256 legacy_compose_sha256)"
+        if [ -n "$SOURCE_DIR" ]; then
+            COMPOSE_SRC="$SOURCE_DIR/deploy/docker-compose.legacy.yml"
+        else
+            COMPOSE_SRC="$WORK_DIR/docker-compose.legacy.yml"
+            curl -fsSL -o "$COMPOSE_SRC" "$RAW_BASE/deploy/docker-compose.legacy.yml" ||
+                die "cannot fetch legacy compose for $CFG_RELEASE"
+        fi
+    fi
+    [ -f "$COMPOSE_SRC" ] || die "missing compose artifact for $CFG_RELEASE"
+    compose_sum="$(sha_of "$COMPOSE_SRC")"
+    [ "$pinned" = "$compose_sum" ] ||
+        die "deploy compose checksum mismatch (got $compose_sum, pinned $pinned)"
     log "release: $CFG_RELEASE (stable: $CFG_STABLE)"
     return 0
 }
@@ -633,7 +680,7 @@ resolve_config() {
     CFG_UID="$(id -u)"
     CFG_GID="$(id -g)"
 
-    local had_state=0 prev_dir=""
+    local had_state=0 prev_dir="" selected_release="$CFG_RELEASE"
     if load_state "${DIR_OPT:-$DEF_DIR}"; then had_state=1; prev_dir="$CFG_DIR"; fi
     # Re-run with an explicit --dir overrides the state dir.
     if [ -n "$DIR_OPT" ]; then
@@ -649,7 +696,7 @@ resolve_config() {
         # Re-run of a fresh install: keep the existing config unless a tty
         # operator asks to change it.
         step "existing install detected at $CFG_DIR (release ${CFG_RELEASE:-?})"
-        if [ "$NONINTERACTIVE" != 1 ] && confirm "keep the current configuration?" y; then
+        if confirm "keep the current configuration?" y; then
             :
         else
             had_state=0
@@ -666,10 +713,12 @@ resolve_config() {
         CFG_SLOTS="${SLOTS_OPT:-$DEF_SLOTS}"
         CFG_CAPACITY="${CAPACITY_OPT:-$DEF_CAPACITY}"
         CFG_KV_DTYPE="${KV_OPT:-$DEF_KV_DTYPE}"
-        CFG_DRAFT="${DRAFT_OPT-$DEF_DRAFT}"
+        CFG_DRAFT="$DEF_DRAFT"
+        [ "$DRAFT_SET" = 0 ] || CFG_DRAFT="$DRAFT_OPT"
         CFG_PROJECT="${PROJECT_OPT:-$DEF_PROJECT}"
         CFG_GPU="${GPU_OPT:-$DEF_GPU}"
         CFG_NODE_ID="$DEF_NODE_ID"
+        if [ "$CFG_TRANSPORT_VERSION" = 1 ]; then CFG_PROTOCOL=http; else CFG_PROTOCOL=https; fi
     else
         CFG_CONTAINER="${CONTAINER_OPT:-$CFG_CONTAINER}"
         CFG_ALIAS="${ALIAS_OPT:-$CFG_ALIAS}"
@@ -678,11 +727,17 @@ resolve_config() {
         CFG_SLOTS="${SLOTS_OPT:-$CFG_SLOTS}"
         CFG_CAPACITY="${CAPACITY_OPT:-$CFG_CAPACITY}"
         CFG_KV_DTYPE="${KV_OPT:-$CFG_KV_DTYPE}"
-        CFG_DRAFT="${DRAFT_OPT-$CFG_DRAFT}"
+        [ "$DRAFT_SET" = 0 ] || CFG_DRAFT="$DRAFT_OPT"
         CFG_PROJECT="${PROJECT_OPT:-$CFG_PROJECT}"
         CFG_GPU="${GPU_OPT:-$CFG_GPU}"
         CFG_NODE_ID="$DEF_NODE_ID"
     fi
+
+    CFG_RELEASE="$selected_release"
+    # Legacy installs default to HTTPS even after a release upgrade.
+    [ -z "$prev_dir" ] || CFG_PROTOCOL="$(state_get protocol)"
+    CFG_PROTOCOL="${CFG_PROTOCOL:-https}"
+    resolve_protocol_flags
 
     # Interactive prompts (fresh install / configure on a tty only).
     if [ "$NONINTERACTIVE" != 1 ] && [ "$MODE" != "check" ]; then
@@ -713,13 +768,170 @@ resolve_config() {
     [ -n "$CONTAINER_OPT" ]  && CFG_CONTAINER="$CONTAINER_OPT"
     [ -n "$PROJECT_OPT" ]    && CFG_PROJECT="$PROJECT_OPT"
     [ -n "$KV_OPT" ]         && CFG_KV_DTYPE="$KV_OPT"
-    [ -n "$DRAFT_OPT" ]      && CFG_DRAFT="$DRAFT_OPT"
+    [ "$DRAFT_SET" = 1 ]      && CFG_DRAFT="$DRAFT_OPT"
     [ -n "$GPU_OPT" ]        && CFG_GPU="$GPU_OPT"
 
     [ -n "$CFG_DIR" ] || die "internal: CFG_DIR empty"
     resolve_dirs
-    log "config: dir=$CFG_DIR container=$CFG_CONTAINER port=$CFG_PORT bind=$CFG_BIND slots=$CFG_SLOTS capacity=$CFG_CAPACITY kv=$CFG_KV_DTYPE draft=${CFG_DRAFT:-auto} alias=$CFG_ALIAS models=$CFG_MODELS_DIR"
+    log "config: dir=$CFG_DIR container=$CFG_CONTAINER port=$CFG_PORT bind=$CFG_BIND protocol=$CFG_PROTOCOL slots=$CFG_SLOTS capacity=$CFG_CAPACITY kv=$CFG_KV_DTYPE draft=${CFG_DRAFT:-auto} alias=$CFG_ALIAS models=$CFG_MODELS_DIR"
     return 0
+}
+
+# --- gateway transport ----------------------------------------------------------------
+resolve_protocol_flags() {
+    if [ -n "$TLS_CERT_OPT" ] || [ -n "$TLS_KEY_OPT" ]; then
+        [ -n "$TLS_CERT_OPT" ] && [ -n "$TLS_KEY_OPT" ] || die "--tls-cert and --tls-key must be supplied together"
+        [ "$PROTOCOL_OPT" != http ] || die "custom TLS material cannot be used with --http"
+        PROTOCOL_OPT=https
+    fi
+    if [ -n "$TLS_HOST_OPT" ]; then
+        [ "$PROTOCOL_OPT" != http ] || die "--tls-hostname requires HTTPS"
+        [[ "$TLS_HOST_OPT" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]] || die "invalid TLS hostname"
+        PROTOCOL_OPT=https
+    fi
+    CFG_PROTOCOL="${PROTOCOL_OPT:-${CFG_PROTOCOL:-https}}"
+    case "$CFG_PROTOCOL" in http|https) ;; *) die "invalid protocol in install state";; esac
+    if [ "$CFG_TRANSPORT_VERSION" != 1 ]; then
+        [ "$CFG_PROTOCOL" = https ] && [ -z "$TLS_CERT_OPT" ] && [ -z "$TLS_HOST_OPT" ] ||
+            die "release $CFG_RELEASE does not support configurable transport; migrate to a published transport-capable release"
+    fi
+    if [ "$CFG_PROTOCOL" = http ]; then
+        warn "HTTP is unencrypted: API keys, prompts, and replies are transmitted in clear text. Use only a protected network or trusted TLS proxy."
+    fi
+}
+
+validate_tls_pair() {
+    local cert="$1" key="$2" start end now certpub keypub
+    [ -s "$cert" ] && [ -r "$cert" ] && [ -s "$key" ] && [ -r "$key" ] || return 1
+    start=$(openssl x509 -in "$cert" -noout -startdate) || return 1
+    end=$(openssl x509 -in "$cert" -noout -enddate) || return 1
+    start=$(date -u -d "${start#notBefore=}" +%s) || return 1
+    end=$(date -u -d "${end#notAfter=}" +%s) || return 1
+    now=$(date -u +%s)
+    [ "$now" -ge "$start" ] && [ "$now" -lt "$end" ] || return 1
+    certpub=$(openssl x509 -in "$cert" -noout -pubkey) || return 1
+    keypub=$(openssl pkey -in "$key" -passin pass: -pubout) || return 1
+    [ "$certpub" = "$keypub" ]
+}
+
+stage_transport() {
+    # Never touch existing certificate material before preflight. WORK_DIR
+    # is private and removed by the installer trap.
+    [ "$CFG_TRANSPORT_VERSION" = 1 ] || return 0
+    [ "$CFG_PROTOCOL" = https ] || return 0
+    local cert="$CFG_SECRETS_DIR/tls/server.crt" key="$CFG_SECRETS_DIR/tls/server.key"
+    local fqdn short host san name
+    if [ -n "$TLS_CERT_OPT" ]; then
+        validate_tls_pair "$TLS_CERT_OPT" "$TLS_KEY_OPT" || { echo "Invalid custom TLS certificate/key" >&2; return 1; }
+        mkdir -p "$WORK_DIR/tls" || return 1
+        install -m 600 "$TLS_CERT_OPT" "$WORK_DIR/tls/server.crt" || return 1
+        install -m 600 "$TLS_KEY_OPT" "$WORK_DIR/tls/server.key" || return 1
+    elif [ -e "$cert" ] || [ -e "$key" ]; then
+        validate_tls_pair "$cert" "$key" || { echo "Invalid existing certificate/key; supply a valid custom pair" >&2; return 1; }
+        if [ -n "$TLS_HOST_OPT" ] && ! openssl x509 -in "$cert" -noout -checkhost "$TLS_HOST_OPT" | grep -q 'does match'; then
+            echo "Existing certificate does not match --tls-hostname; supply a replacement certificate/key" >&2; return 1
+        fi
+    else
+        fqdn="$(hostname -f 2>/dev/null || hostname)"
+        short="$(hostname -s 2>/dev/null || hostname)"
+        host="${TLS_HOST_OPT:-$fqdn}"
+        [[ "$host" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]] || host=localhost
+        san='DNS:localhost,IP:127.0.0.1,IP:::1'
+        for name in "$fqdn" "$short" "$host"; do
+            if [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]]; then san="$san,DNS:$name"; fi
+        done
+        case "$CFG_BIND" in
+            0.0.0.0|::|127.0.0.1|"") ;;
+            *) if [[ "$CFG_BIND" =~ ^[0-9a-fA-F:.]+$ ]]; then san="$san,IP:$CFG_BIND"; fi ;;
+        esac
+        mkdir -p "$WORK_DIR/tls" || return 1
+        (umask 077; openssl req -x509 -nodes -newkey rsa:2048 -sha256 -days 365 \
+            -keyout "$WORK_DIR/tls/server.key" -out "$WORK_DIR/tls/server.crt" \
+            -subj "/CN=$host" -addext "subjectAltName=$san" >/dev/null 2>&1) || return 1
+        validate_tls_pair "$WORK_DIR/tls/server.crt" "$WORK_DIR/tls/server.key" || return 1
+    fi
+    return 0
+}
+
+write_transport() {
+    [ "$CFG_TRANSPORT_VERSION" = 1 ] || return 0
+    mkdir -p "$CFG_SECRETS_DIR" || return 1
+    local f staged
+    if [ -d "$WORK_DIR/tls" ]; then
+        mkdir -p "$CFG_SECRETS_DIR/tls" || return 1
+        chmod 700 "$CFG_SECRETS_DIR/tls" || return 1
+        for f in server.crt server.key; do
+            staged=$(mktemp "$CFG_SECRETS_DIR/tls/.transport.XXXXXX") || return 1
+            install -m 600 "$WORK_DIR/tls/$f" "$staged" || return 1
+            mv -f "$staged" "$CFG_SECRETS_DIR/tls/$f" || return 1
+        done
+    fi
+    staged=$(mktemp "$CFG_SECRETS_DIR/.protocol.XXXXXX") || return 1
+    printf '%s\n' "$CFG_PROTOCOL" > "$staged" || return 1
+    chmod 600 "$staged" || return 1
+    mv -f "$staged" "$CFG_SECRETS_DIR/gateway-protocol"
+}
+
+set_env_protocol() {
+    local staged
+    staged=$(mktemp "$CFG_DIR/.env.XXXXXX") || return 1
+    grep -v '^EFESTOAI_PROTOCOL=' "$CFG_DIR/.env" > "$staged" || true
+    printf 'EFESTOAI_PROTOCOL="%s"\n' "$CFG_PROTOCOL" >> "$staged" || return 1
+    chmod --reference="$CFG_DIR/.env" "$staged" || return 1
+    mv "$staged" "$CFG_DIR/.env" || return 1
+    state_set "$(state_file "$CFG_DIR")" protocol "$CFG_PROTOCOL"
+}
+
+verify_transport_auth() {
+    local host="$CFG_BIND" hdr url code
+    case "$host" in 0.0.0.0|::) host=127.0.0.1;; esac
+    case "$host" in *:*) host="[$host]";; esac
+    url="$CFG_PROTOCOL://$host:$CFG_PORT/v1/models"
+    hdr="$(mktemp "$WORK_DIR/auth.XXXXXX")" || return 1
+    chmod 600 "$hdr" || return 1
+    [ -s "$CFG_SECRETS_DIR/api-key" ] || return 1
+    printf 'header = "Authorization: Bearer %s"\n' "$(cat "$CFG_SECRETS_DIR/api-key")" > "$hdr"
+    code="$(curl -sSk --max-time 10 -o /dev/null -w '%{http_code}' "$url")" || return 1
+    [ "$code" = 401 ] || return 1
+    curl -fsSk --max-time 10 -K "$hdr" "$url" | grep -q "$CFG_ALIAS"
+}
+
+transport_only() {
+    [ -n "$PROTOCOL_OPT" ] || [ -n "$TLS_CERT_OPT$TLS_KEY_OPT$TLS_HOST_OPT" ] || die "--reconfigure requires --http or --https"
+    [ -z "$TARGET_VERSION$CONTAINER_OPT$PROJECT_OPT$ALIAS_OPT$PORT_OPT$BIND_OPT$SLOTS_OPT$CAPACITY_OPT$KV_OPT$DRAFT_OPT$MODELS_DIR_OPT$SECRETS_DIR_OPT$GPU_OPT$API_KEY_FILE" ] &&
+      [ "$ROTATE_TOKEN$API_KEY_STDIN" = 00 ] || die "--reconfigure changes only transport; use --configure or --update for other settings"
+    [ "$DRAFT_SET" = 0 ] || die "--reconfigure does not change draft settings"
+    local dir="${DIR_OPT:-$DEF_DIR}" backup
+    load_state "$dir" || die "existing install not found at $dir (use --dir)"
+    [ -f "$CFG_DIR/.env" ] || die "missing installed .env"
+    CFG_TRANSPORT_VERSION="$(state_get gateway_transport_version)"
+    [ "$CFG_TRANSPORT_VERSION" = 1 ] ||
+      die "installed image does not support gateway reload; first migrate using --update --http or --update --https with a published transport-capable image (one engine restart)"
+    resolve_protocol_flags
+    if [ "$DRY_RUN" = 1 ]; then
+        log "dry-run plan: gateway protocol=$CFG_PROTOCOL (no model or engine changes)"
+        return 0
+    fi
+    acquire_lock
+    if [ "$NO_START" = 0 ]; then
+        docker exec "$CFG_CONTAINER" test -x /usr/local/bin/gateway-transport ||
+          die "running container does not support gateway reload; update to the compatible image first"
+    fi
+    stage_transport || die "TLS preflight failed; existing configuration unchanged"
+    backup="$(backup_config)" || die "could not back up configuration; no changes made"
+    if ! write_transport || ! set_env_protocol ||
+         { [ "$NO_START" = 0 ] && { ! docker exec "$CFG_CONTAINER" gateway-transport reload || ! verify_transport_auth; }; }; then
+        restore_config "$backup"
+        if [ "$NO_START" = 0 ]; then
+            docker exec "$CFG_CONTAINER" gateway-transport reload || warn "previous gateway reload could not be confirmed; inspect service logs"
+        fi
+        die "transport reconfiguration failed; previous configuration restored"
+    fi
+    if [ "$NO_START" = 1 ]; then
+        log "transport prepared on disk; apply with docker exec $CFG_CONTAINER gateway-transport reload"
+    else
+        log "gateway uses $CFG_PROTOCOL (nginx reloaded; engine container not recreated)"
+    fi
 }
 
 # --- token ----------------------------------------------------------------------------
@@ -881,7 +1093,8 @@ write_install_files() {
     cp "$MANIFEST_FILE" "$CFG_DIR/install-manifest.json"
     # .env — generated configuration (no secrets; the token lives in
     # secrets/api-key). Values quoted so paths with spaces survive.
-    local env="$CFG_DIR/.env"
+    local env="$CFG_DIR/.env" previous="$WORK_DIR/previous.env"
+    [ ! -f "$env" ] || cp -p "$env" "$previous"
     cat > "$env" <<EOF
 # Generated by install.sh ($SCRIPT_VERSION) — efestoai-h100-qwen4 $CFG_RELEASE
 # Deployment vars (read by docker-compose.yml interpolation).
@@ -890,6 +1103,7 @@ EFESTOAI_CONTAINER_NAME="$CFG_CONTAINER"
 EFESTOAI_IMAGE="$CFG_IMAGE"
 EFESTOAI_BIND="$CFG_BIND"
 EFESTOAI_PORT="$CFG_PORT"
+EFESTOAI_PROTOCOL="$CFG_PROTOCOL"
 EFESTOAI_MODELS_DIR="$CFG_MODELS_DIR"
 EFESTOAI_SECRETS_DIR="$CFG_SECRETS_DIR"
 EFESTOAI_RESTART_POLICY="$DEF_RESTART"
@@ -915,6 +1129,23 @@ PERENCE_DRAFT="$CFG_DRAFT"
 # default — add flags here manually if needed (regenerated on reinstall).
 PERENCE_EXTRA_ARGS=""
 EOF
+    if [ -f "$previous" ]; then
+        local line name
+        while IFS= read -r line || [ -n "$line" ]; do
+            [[ "$line" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || continue
+            name="${line%%=*}"
+            case "$name" in
+                PERENCE_EXTRA_ARGS|EFESTOAI_HEALTH_INTERVAL|EFESTOAI_HEALTH_TIMEOUT|EFESTOAI_HEALTH_RETRIES|EFESTOAI_HEALTH_START_PERIOD|EFESTOAI_RESTART_POLICY|NVIDIA_DRIVER_CAPABILITIES)
+                    # Replace generated defaults with the previous exact line.
+                    awk -v n="$name" '$0 !~ ("^" n "=")' "$env" > "$WORK_DIR/env.merge"
+                    printf '%s\n' "$line" >> "$WORK_DIR/env.merge"
+                    cat "$WORK_DIR/env.merge" > "$env" ;;
+                EFESTOAI_IMAGE|EFESTOAI_PROTOCOL|TOKEN_FILE) ;;
+                *) grep -q "^$name=" "$env" || printf '%s\n' "$line" >> "$env" ;;
+            esac
+        done < "$previous"
+    fi
+    chmod 600 "$env"
     # State (machine-readable install record; NO secrets).
     local f; f="$(state_file "$CFG_DIR")"
     touch "$f"
@@ -926,6 +1157,8 @@ EOF
     state_set "$f" alias "$CFG_ALIAS"
     state_set "$f" port "$CFG_PORT"
     state_set "$f" bind "$CFG_BIND"
+    state_set "$f" protocol "$CFG_PROTOCOL"
+    state_set "$f" gateway_transport_version "${CFG_TRANSPORT_VERSION:-0}"
     state_set "$f" slots "$CFG_SLOTS"
     state_set "$f" capacity "$CFG_CAPACITY"
     state_set "$f" kv_dtype "$CFG_KV_DTYPE"
@@ -960,7 +1193,7 @@ dur_secs() {
 
 compose_up() {
     step "starting service (docker compose up -d in $CFG_DIR)"
-    (cd "$CFG_DIR" && docker compose up -d) || die "docker compose up -d failed (see output above)"
+    (cd "$CFG_DIR" && docker compose up -d) || { warn "docker compose up -d failed (see output above)"; return 1; }
     return 0
 }
 
@@ -981,11 +1214,12 @@ wait_healthy() {
         case "$st" in
             healthy) log "health: healthy"; return 0 ;;
             unhealthy|exited|dead|missing|unknown)
-                die "container state '$st' during health wait — check: (cd $CFG_DIR && docker compose logs --tail=50)" ;;
+                warn "container state '$st' during health wait — check: (cd $CFG_DIR && docker compose logs --tail=50)"; return 1 ;;
         esac
         sleep 5
     done
-    die "health wait timed out after ${wait_s}s (last state '${st:-?}')"
+    warn "health wait timed out after ${wait_s}s (last state '${st:-?}')"
+    return 1
 }
 
 # smoke — through the GATEWAY (HTTPS, self-signed -> -k). The engine serves
@@ -1000,7 +1234,7 @@ smoke() {
     esac
     hdr="$(mktemp)"; chmod 600 "$hdr"
     printf 'header = "Authorization: Bearer %s"\n' "$CFG_TOKEN" > "$hdr"
-    url="https://$host:$CFG_PORT"
+    url="$CFG_PROTOCOL://$host:$CFG_PORT"
     if curl -fsSk "$url/health" >/dev/null 2>&1; then
         log "smoke: /health ok"
     else
@@ -1027,7 +1261,7 @@ smoke() {
         ok=0; warn "smoke: streaming failed"
     fi
     rm -f "$hdr" "$body"
-    [ "$ok" = 1 ] || warn "smoke completed with warnings (service is up; inspect logs)"
+    [ "$ok" = 1 ] || { warn "smoke failed (inspect logs)"; return 1; }
     return 0
 }
 
@@ -1045,14 +1279,14 @@ summary() {
     log "models:         $CFG_MODELS_DIR (qwen.h8 + tokenizer/)"
     log "container:      $CFG_CONTAINER (project $CFG_PROJECT)"
     log "served name:    $CFG_ALIAS"
-    log "gateway:        https://$host:$CFG_PORT/  (API + web console)"
-    log "web console:    https://$host:$CFG_PORT/ui/  (login with the API token)"
+    log "gateway:        $CFG_PROTOCOL://$host:$CFG_PORT/  (API + web console)"
+    log "web console:    $CFG_PROTOCOL://$host:$CFG_PORT/ui/  (login with the API token)"
     log "API key:        $CFG_SECRETS_DIR/api-key (0600, source: $CFG_TOKEN_SOURCE)"
     log ""
     log "try it:"
     log "  TOKEN=\$(cat $CFG_SECRETS_DIR/api-key)"
     log "  curl -k -H \"Authorization: Bearer \$TOKEN\" \\"
-    log "    https://$host:$CFG_PORT/v1/chat/completions \\"
+    log "    $CFG_PROTOCOL://$host:$CFG_PORT/v1/chat/completions \\"
     log "    -H 'Content-Type: application/json' \\"
     log "    -d '{\"model\":\"$CFG_ALIAS\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello\"}]}'"
     log ""
@@ -1092,7 +1326,7 @@ status_report() {
     else
         log "  api-key:    ABSENT"
     fi
-    log "  state:      release=$(state_get release) slots=$(state_get slots) capacity=$(state_get capacity) kv=$(state_get kv_dtype) draft=$(state_get draft) port=$(state_get port) bind=$(state_get bind)"
+    log "  state:      release=$(state_get release) slots=$(state_get slots) capacity=$(state_get capacity) kv=$(state_get kv_dtype) draft=$(state_get draft) port=$(state_get port) bind=$(state_get bind) protocol=$CFG_PROTOCOL"
     return 0
 }
 
@@ -1103,10 +1337,10 @@ acquire_lock() {
     LOCK_DIR="$base/.installer.lock.d"
     local i=0 holder
     while ! mkdir "$LOCK_DIR" 2>/dev/null; do
-        # Stale-lock takeover: the holder writes its PID; a dead (or absent)
+        # Stale-lock takeover: the holder writes its PID; a recorded dead
         # PID means the previous run was killed without running its EXIT trap.
         holder="$(cat "$LOCK_DIR/pid" 2>/dev/null || true)"
-        if [ -z "$holder" ] || ! kill -0 "$holder" 2>/dev/null; then
+        if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; then
             rm -f "$LOCK_DIR/pid" 2>/dev/null || true
             rmdir "$LOCK_DIR" 2>/dev/null || true
             continue
@@ -1119,31 +1353,57 @@ acquire_lock() {
     return 0
 }
 
+release_lock() {
+    if [ -n "$LOCK_DIR" ] && [ "$(cat "$LOCK_DIR/pid" 2>/dev/null || true)" = "$$" ]; then
+        rm -f "$LOCK_DIR/pid"
+        rmdir "$LOCK_DIR" 2>/dev/null || true
+    fi
+}
+
 # --- update transaction ------------------------------------------------------------------------
 backup_config() {
-    local ts backup
-    ts="$(date +%Y%m%d-%H%M%S)"
-    backup="$CFG_DIR/.installer-backup.$ts"
-    mkdir -p "$backup"
-    local f
+    local backup f
+    backup="$(mktemp -d "$CFG_DIR/.installer-backup.XXXXXX")" || return 1
+    chmod 700 "$backup" || return 1
     for f in .env docker-compose.yml install-manifest.json .installer-state; do
-        [ -e "$CFG_DIR/$f" ] && cp "$CFG_DIR/$f" "$backup/$f"
+        [ ! -e "$CFG_DIR/$f" ] || cp -p "$CFG_DIR/$f" "$backup/$f" || return 1
+    done
+    mkdir -m 700 "$backup/secrets" || return 1
+    for f in api-key gateway-protocol tls/server.crt tls/server.key; do
+        if [ -e "$CFG_SECRETS_DIR/$f" ]; then
+            mkdir -p "$(dirname "$backup/secrets/$f")" || return 1
+            install -m 600 "$CFG_SECRETS_DIR/$f" "$backup/secrets/$f" || return 1
+        fi
     done
     printf '%s\n' "$backup"
 }
 
-restore_config() { # <backup-dir>
+restore_config() {
     local backup="$1" f
     for f in .env docker-compose.yml install-manifest.json .installer-state; do
-        [ -e "$backup/$f" ] && cp "$backup/$f" "$CFG_DIR/$f"
+        if [ -e "$backup/$f" ]; then cp -p "$backup/$f" "$CFG_DIR/$f"; else rm -f "$CFG_DIR/$f"; fi
+    done
+    for f in api-key gateway-protocol tls/server.crt tls/server.key; do
+        if [ -e "$backup/secrets/$f" ]; then
+            mkdir -p "$(dirname "$CFG_SECRETS_DIR/$f")"
+            install -m 600 "$backup/secrets/$f" "$CFG_SECRETS_DIR/$f"
+        else
+            rm -f "$CFG_SECRETS_DIR/$f"
+        fi
     done
     log "restored previous config from $backup"
-    return 0
 }
 
 # --- main -----------------------------------------------------------------------------------------
 main() {
     parse_args "$@"
+    if [ "$MODE" = configure ] && [ -n "$PROTOCOL_OPT$TLS_CERT_OPT$TLS_KEY_OPT$TLS_HOST_OPT" ]; then MODE=transport; fi
+    if [ "$MODE" = transport ]; then
+        WORK_DIR="$(mktemp -d)"
+        trap 'rm -rf "$WORK_DIR" 2>/dev/null || true; release_lock' EXIT
+        transport_only
+        return
+    fi
 
     local mutating=0
     case "$MODE" in
@@ -1157,7 +1417,7 @@ main() {
     # Single EXIT trap (set once, fires on every exit path incl. die):
     # work dir + installer lock. Single-quoted so the variables expand at
     # trap-fire time, not here.
-    trap 'rm -rf "$WORK_DIR" 2>/dev/null || true; rm -f "$LOCK_DIR/pid" 2>/dev/null || true; rmdir "$LOCK_DIR" 2>/dev/null || true' EXIT
+    trap 'rm -rf "$WORK_DIR" 2>/dev/null || true; release_lock' EXIT
     resolve_config
     if [ "$MODE" = "check" ]; then
         preflight
@@ -1168,7 +1428,7 @@ main() {
     # --update: same version => no-op.
     if [ "$MODE" = "update" ]; then
         local cur; cur="$(state_get release)"
-        if [ -n "$cur" ] && [ "$cur" = "$CFG_RELEASE" ] && [ "$NO_START" = 0 ]; then
+        if [ -n "$cur" ] && [ "$cur" = "$CFG_RELEASE" ] && [ -z "$PROTOCOL_OPT" ] && [ "$NO_START" = 0 ]; then
             log "already at release $CFG_RELEASE — no-op (use --version to move)"
             return 0
         fi
@@ -1180,6 +1440,7 @@ main() {
         step "dry-run plan ($MODE)"
         ensure_image_meta
         log "  release:        $CFG_RELEASE"
+        log "  protocol:       $CFG_PROTOCOL"
         log "  image:          would ensure $CFG_IMAGE (pull by digest)"
         ensure_models
         log "  files:          would write $CFG_DIR/{docker-compose.yml,.env,install-manifest.json,.installer-state}"
@@ -1203,16 +1464,21 @@ main() {
     fi
 
     preflight
+    stage_transport || die "TLS preflight failed; no changes made"
     resolve_token
 
     local backup=""
     if [ "$MODE" = "update" ] || [ "$MODE" = "configure" ]; then
-        backup="$(backup_config)"
+        backup="$(backup_config)" || die "could not back up configuration; no changes made"
     fi
 
     ensure_models
     ensure_image
-    write_api_key
+    [ "$CFG_TOKEN_SOURCE" = preserved ] || write_api_key
+    if ! write_transport; then
+        [ -z "$backup" ] || restore_config "$backup"
+        die "failed to write transport configuration"
+    fi
     write_install_files
 
     if [ "$NO_START" = 1 ]; then
@@ -1221,16 +1487,14 @@ main() {
         return 0
     fi
 
-    compose_up
-    if ! wait_healthy; then
+    if ! compose_up || ! wait_healthy || ! smoke; then
         if [ -n "$backup" ]; then
-            warn "health/smoke failed on the new config — rolling back"
+            warn "new configuration failed — rolling back"
             restore_config "$backup"
-            compose_up
-            wait_healthy
+            compose_up && wait_healthy || warn "rollback service health could not be confirmed"
         fi
+        die "installation/reconfiguration failed"
     fi
-    smoke
 
     # One-time key display (generated keys only, tty only).
     if [ "$CFG_TOKEN_SOURCE" = "generated" ] && have_tty; then
