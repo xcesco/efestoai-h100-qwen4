@@ -293,9 +293,14 @@ oppure rollback a 1.0.1 — da registrare a valle.
 
 ## 10. Riferimenti GitHub
 
-- Issue: #1, #2, #3, #4, #5 · PR: #6 (`2a96b62`), #7 (`7ee7c64`)
-- Commenti di verifica con puntatore a questo report: aggiunti su #1–#5 e
-  PR #6/#7 (transizioni `ghw verify` per #2/#3/#4 → #1 epic-check → #5).
+- Issue: #1, #2, #3, #4, #5 (tutte `ai:verified`) · PR: #6 (`2a96b62`),
+  #7 (`7ee7c64`) — entrambe OPEN/MERGEABLE, nessuna merge/chiusura.
+- Questo report: ramo `verify-1.1.0-report` (base `9350ac0`), commit
+  `030d7e6` (report + evidenze) e `d974860` (risultati benchmark).
+- Commenti di verifica: `ghw verify` su #1–#5 (verificatore
+  `claude-verificatore-indipendente` ≠ implementatore «agente ChatGPT
+  orchestratore unico») + commenti su PR #6
+  (issuecomment-8279778198) e PR #7 (issuecomment-8279778589).
 - Log completi: repo `reports/evidence/verify-1.1.0-rc1/` (copie dei log
   laptop + output host H100) e `benchmarks/results/verify-1.1.0-rc.1/`.
 
