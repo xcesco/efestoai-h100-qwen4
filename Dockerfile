@@ -121,9 +121,10 @@ COPY scripts/gateway/auth.py /auth.py
 COPY scripts/gateway/live.py /live.py
 COPY scripts/gateway/engine.sh /engine.sh
 COPY scripts/gateway/nginx.conf /etc/nginx/nginx.conf
+COPY scripts/gateway/transport.sh /usr/local/bin/gateway-transport
 COPY scripts/container-entrypoint.sh /usr/local/bin/container-entrypoint.sh
 
-RUN chmod +x /usr/local/bin/container-entrypoint.sh /engine.sh \
+RUN chmod +x /usr/local/bin/container-entrypoint.sh /usr/local/bin/gateway-transport /engine.sh \
     && mkdir -p /events /feed /runs /web/efesto /tls
 
 # ---------------------------------------------------------------- 1.0.1

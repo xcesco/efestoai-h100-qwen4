@@ -31,6 +31,10 @@ compose_sum="$(sha_of deploy/docker-compose.yml)"
 pinned_compose="$(trim "$(sed -n 's/"compose_sha256": "\([^"]*\)"/\1/p' install-manifest.json | head -1)")"
 [ "$pinned_compose" = "$compose_sum" ] && ok "compose_sha256 pin" || bad "compose_sha256 pin ($pinned_compose != $compose_sum)"
 
+legacy_sum="$(sha_of deploy/docker-compose.legacy.yml)"
+pinned_legacy="$(trim "$(sed -n 's/"legacy_compose_sha256": "\([^"]*\)"/\1/p' install-manifest.json | head -1)")"
+[ "$legacy_sum" = "$pinned_legacy" ] && ok "legacy_compose_sha256 pin" || bad "legacy_compose_sha256 mismatch"
+
 # Deploy-compose config gate with a complete generated-style .env.
 if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
     tmp="$(mktemp -d)"
@@ -41,6 +45,7 @@ EFESTOAI_CONTAINER_NAME=efestoai-qwen4
 EFESTOAI_IMAGE=xcesco/efestoai-h100-qwen4:1.0.1@sha256:0000000000000000000000000000000000000000000000000000000000000000
 EFESTOAI_BIND=0.0.0.0
 EFESTOAI_PORT=8000
+EFESTOAI_PROTOCOL=http
 EFESTOAI_MODELS_DIR=/tmp/efestoai-models
 EFESTOAI_SECRETS_DIR=/tmp/efestoai-secrets
 EFESTOAI_RESTART_POLICY=unless-stopped
@@ -65,6 +70,10 @@ EOF
     (cd "$tmp" && docker compose -f docker-compose.yml config -q) \
         && ok "deploy compose: config -q with a complete .env" \
         || bad "deploy compose: config -q failed"
+    cp deploy/docker-compose.legacy.yml "$tmp/docker-compose.yml"
+    (cd "$tmp" && docker compose -f docker-compose.yml config -q) \
+        && ok "legacy deploy compose: config -q" \
+        || bad "legacy deploy compose: config -q failed"
     rm -rf "$tmp"
 else
     printf '[SKIP] deploy compose config gate (no docker/compose)\n'

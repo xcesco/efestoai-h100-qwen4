@@ -130,11 +130,11 @@ pesi sono scaricati con curl semplice.
 
 ### Avvio
 
-**Accesso di rete.** L'installer propone `0.0.0.0:8000` con TLS
-(certificato self-signed, generato a ogni avvio del container). La chiave
-API è obbligatoria su ogni endpoint, quindi l'esposizione LAN è sicura per
-progetto; per l'uso solo locale scegli `127.0.0.1` quando lo script chiede
-l'indirizzo.
+**Accesso di rete.** La release stabile 1.0.1 usa HTTPS con certificato
+self-signed temporaneo. La prossima immagine compatibile introdurrà HTTP
+come default per le nuove installazioni, con HTTPS opzionale. HTTP non
+cifra token e prompt: usalo solo su rete fidata e isolata, oppure scegli
+HTTPS. Per l'uso locale imposta il bind a `127.0.0.1`.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/xcesco/efestoai-h100-qwen4/master/install.sh | bash
@@ -258,6 +258,40 @@ modelli invariati (cache sha256 + resume). La reinstallazione è
 idempotente; un aggiornamento fallito ripristina la configurazione
 precedente. `--check` reporta lo stato installato; `--dry-run` stampa il
 piano senza toccare nulla.
+
+## HTTP e HTTPS (prossima release)
+
+Questi comandi richiedono un'immagine pubblicata con supporto
+`gateway_transport_version=1`. La release 1.0.1 non lo supporta.
+
+Dalla cartella di installazione, dopo la pubblicazione, scarica l'installer:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/xcesco/efestoai-h100-qwen4/master/install.sh -o install.sh
+
+# Prima migrazione da 1.0.1: conserva chiave e pesi, ricrea il container una volta
+bash install.sh --dir "$PWD" --update --http
+
+# Successivi cambi di protocollo: ricaricano solo nginx
+bash install.sh --dir "$PWD" --reconfigure --http
+bash install.sh --dir "$PWD" --reconfigure --https --tls-hostname h100.example.org
+
+# Certificato e chiave propri (PEM, chiave non cifrata)
+bash install.sh --dir "$PWD" --reconfigure --https --tls-cert /path/fullchain.pem --tls-key /path/privkey.pem
+```
+
+Per una nuova installazione compatibile, non serve specificare `--http`;
+aggiungi `--https` se desideri TLS. Un update senza flag mantiene il
+protocollo precedente. Il certificato self-signed include SAN e rimane
+in `secrets/tls/server.crt`; importa il certificato nel trust store del
+client e usa un nome presente nei SAN. La chiave privata rimane in
+`secrets/tls/server.key`, non va distribuita. In caso di errore di
+ricarica o verifica, l'installer ripristina la configurazione precedente.
+
+Per HTTP, usa `http://h100.example.org:8000/v1` in OpenCode e
+`http://h100.example.org:8000/ui/` nel browser. Per Claude Code resta
+necessario un proxy di traduzione Anthropic/OpenAI. Vedi
+[configurazione](docs/config.md) per il reverse proxy TLS.
 
 ## Compilazione
 

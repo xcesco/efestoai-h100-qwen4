@@ -24,7 +24,8 @@ from urllib.parse import parse_qs
 LOGIN="""<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EfestoAI · PerenceUI</title>
 <style>body{background:#0b1524;color:#edf6ff;font:16px system-ui;display:grid;place-items:center;min-height:96vh}form{background:#152338;padding:2rem;border:1px solid #34506f;border-radius:20px;width:min(78vw,360px)}small{color:#5ce4c5;letter-spacing:2px}h1{margin:.5rem 0 1.5rem}input,button{box-sizing:border-box;width:100%;padding:14px;border:0;border-radius:7px;margin-top:12px;font:inherit}button{background:#5ce4c5;color:#142134;font-weight:bold;cursor:pointer}p{color:#ffb990}</style>
 <form method="post" action="/ui/login"><small>EFESTOAI · H100 NVL</small><h1>PerenceUI</h1><label>Token API<input name="token" type="password" maxlength="160" autocomplete="current-password" required autofocus></label><button>Accedi</button>ERROR</form></html>"""
-COOKIE='__Secure-perence'
+COOKIE_HTTPS='__Secure-perence'
+COOKIE_HTTP='perence-http'
 TTL=8*3600
 sessions={}
 lock=threading.Lock()
@@ -69,7 +70,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Length',str(len(data)))
         if redirect: self.send_header('Location',redirect)
         if cookie is not None:
-            self.send_header('Set-Cookie',f'{COOKIE}={cookie}; Path=/ui/; Secure; HttpOnly; SameSite=Strict; Max-Age={TTL if cookie else 0}')
+            scheme=self.headers.get('X-Original-Proto')
+            name=COOKIE_HTTPS if scheme=='https' else COOKIE_HTTP
+            secure='; Secure' if scheme=='https' else ''
+            self.send_header('Set-Cookie',f'{name}={cookie}; Path=/ui/; HttpOnly; SameSite=Strict{secure}; Max-Age={TTL if cookie else 0}')
         self.end_headers()
         if data: self.wfile.write(data)
     def handle_route(self):
@@ -77,20 +81,24 @@ class Handler(BaseHTTPRequestHandler):
         bearer=hmac.compare_digest(self.headers.get('Authorization','').encode(),b'Bearer '+token)
         if path=='/check-api': return self.reply(204 if bearer else 401)
         origin=self.headers.get('Origin')
-        if origin and origin!='https://'+self.headers.get('X-Original-Host',''):
+        scheme=self.headers.get('X-Original-Proto')
+        if scheme not in ('http','https'): return self.reply(403)
+        if origin and origin!=scheme+'://'+self.headers.get('X-Original-Host',''):
             return self.reply(403)
         if self.headers.get('Sec-Fetch-Site')=='cross-site' and path!='/login':
             return self.reply(403)
         cookies=SimpleCookie()
         try: cookies.load(self.headers.get('Cookie',''))
         except Exception: pass
-        sid=cookies[COOKIE].value if COOKIE in cookies else ''
+        name=COOKIE_HTTPS if scheme=='https' else COOKIE_HTTP
+        sid=cookies[name].value if name in cookies else ''
+        session_key=(scheme,sid)
         now=time.monotonic()
         if path=='/check-ui':
-            with lock: valid=sessions.get(sid,0)>now
+            with lock: valid=sessions.get(session_key,0)>now
             return self.reply(204 if bearer or valid else 401)
         if path=='/logout':
-            with lock: sessions.pop(sid,None)
+            with lock: sessions.pop(session_key,None)
             return self.reply(303,cookie='',redirect='/ui/login')
         if path!='/login': return self.reply(404)
         if self.command=='GET': return self.reply(200,LOGIN.replace('ERROR',''))
@@ -103,9 +111,9 @@ class Handler(BaseHTTPRequestHandler):
         fresh=secrets.token_urlsafe(32)
         with lock:
             for k in list(sessions):
-                if sessions[k]<=now or k==sid: del sessions[k]
+                if sessions[k]<=now or k==session_key: del sessions[k]
             if len(sessions)>=1024: del sessions[next(iter(sessions))]
-            sessions[fresh]=now+TTL
+            sessions[(scheme,fresh)]=now+TTL
         self.reply(303,cookie=fresh,redirect='/ui/')
     do_GET=do_POST=do_HEAD=handle_route
 

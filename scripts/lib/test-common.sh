@@ -4,10 +4,10 @@
 #
 # Source it from a test script after `set -uo pipefail`, then call tc_init.
 # Requires: curl + python3 (stdlib only). Talks to the GATEWAY (self-signed
-# TLS -> curl -k; the API token is the trust anchor, not the certificate).
+# TLS -> curl -k for local test probes only; not a client trust check).
 #
 # tc_init [args]  parses:
-#   --base-url URL   default https://127.0.0.1:${PORT:-8000}
+#   --base-url URL   default protocol from EFESTOAI_PROTOCOL or https (legacy), port 8000
 #   --port N         default 8000
 #   --key-file F     API key file (default $ROOT/secrets/api-key if present)
 #   --model NAME     served alias (default qwen4)
@@ -37,7 +37,7 @@ tc_init() {
         esac
         shift
     done
-    TC_BASE="${base:-https://127.0.0.1:$port}"
+    TC_BASE="${base:-${EFESTOAI_PROTOCOL:-https}://127.0.0.1:$port}"
     TC_MODEL="$model"
     if [ -n "$key_file" ]; then
         TC_KEY="$(cat "$key_file")"

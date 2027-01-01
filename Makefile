@@ -41,7 +41,7 @@ build: ## Build the Docker image (pins verified first; OCI metadata from the che
 
 up: ## Start the inference service (single container) on $(HOST):$(PORT)
 	docker compose up -d
-	@echo "Gateway: https://$(HOST):$(PORT)/  (API key: cat $${EFESTOAI_SECRETS_DIR:-./secrets}/api-key)"
+	@echo "Gateway: $${EFESTOAI_PROTOCOL:-http}://$(HOST):$(PORT)/  (API key: cat $${EFESTOAI_SECRETS_DIR:-./secrets}/api-key)"
 
 down: ## Stop the inference service
 	docker compose down

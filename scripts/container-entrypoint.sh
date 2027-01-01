@@ -37,18 +37,10 @@ TOKENIZER="${EFESTOAI_TOKENIZER_DIR:-/models/tokenizer}"
     || { log "FATAL: tokenizer incomplete at $TOKENIZER (need tiktoken.model + tokenizer_config.json)"; exit 1; }
 [[ -r "$TOKEN_FILE" ]] || { log "FATAL: API key not readable at $TOKEN_FILE (mount the secrets directory read-only)"; exit 1; }
 
-# ------------------------------------------------------------ TLS (nginx)
-# The unified stack generated secrets/server.{crt,key} in prepare.sh; here
-# /tls is a tmpfs mount and the certificate is generated on every container
-# start (self-signed — browsers warn by design; the API uses the bearer
-# token, not the certificate, for trust).
-if [[ ! -s /tls/server.crt || ! -s /tls/server.key ]]; then
-    log "generating self-signed TLS certificate for /tls"
-    openssl req -x509 -nodes -newkey rsa:2048 -sha256 -days 3650 \
-        -keyout /tls/server.key -out /tls/server.crt \
-        -subj "/CN=efestoai-h100-qwen4" >/dev/null 2>&1
-fi
-[[ -s /tls/server.crt && -s /tls/server.key ]] || { log "FATAL: TLS certificate generation failed"; exit 1; }
+# -------------------------------------------------------- gateway transport
+# Validate and render the listener before starting the supervised engine.
+# Certificates (if HTTPS) are persistent host-side files, mounted read-only.
+gateway-transport prepare
 
 # -------------------------------------------------------- engine arguments
 ENGINE_ARGS=(
@@ -85,7 +77,7 @@ mkdir -p /events /feed /runs /web/efesto 2>/dev/null || true
 #   live:   python3 /live.py /events /web/efesto   (NVML + timings ->
 #           live.json consumed by the EfestoAI live panel)
 #   engine: bash /engine.sh <args>      (capture -> /events/{steps,current})
-#   nginx:  daemon off;                 (TLS :8000, auth_request, /ui/,
+#   nginx:  daemon off;                 (HTTP or HTTPS :8000, auth_request, /ui/,
 #           /v1/ -> engine, /health passthrough)
 PIDS=()
 start() { log "starting: $*"; "$@" & PIDS+=($!); }

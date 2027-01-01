@@ -6,12 +6,26 @@
   "generator": "1.0.1 image-size release (manual: Docker Hub push + buildx imagetools inspect; 1.0.0 campaign: huggingface/manifest.json + docker manifest inspect)",
   "stable": "1.0.1",
   "compose_file": "deploy/docker-compose.yml",
-  "compose_sha256": "6cb0a308508173bcc0c19932e163f096397569d25a1c52184c0c99d667db3cae",
+  "compose_sha256": "de349361f57042c23da040f4f1e5f4ee1a470f8fe74d80e6148797bd0df405bf",
   "prerequisites": {
-    "arch": ["x86_64"],
+    "arch": [
+      "x86_64"
+    ],
     "os": "linux",
-    "commands": ["docker", "curl", "openssl", "sha256sum", "awk", "sed", "grep", "mktemp"],
-    "json_tool_one_of": ["jq", "python3"],
+    "commands": [
+      "docker",
+      "curl",
+      "openssl",
+      "sha256sum",
+      "awk",
+      "sed",
+      "grep",
+      "mktemp"
+    ],
+    "json_tool_one_of": [
+      "jq",
+      "python3"
+    ],
     "docker_compose": "compose v2 plugin",
     "gpu": "NVIDIA H100 (NVL 96 GB, SXM 80 GB or PCIe 80 GB; Hopper sm_90a); registered NVIDIA container runtime (nvidia)",
     "driver": "R580 or newer (CUDA 13 compatible; the image ships the CUDA 13.0.2 runtime)",
@@ -26,7 +40,7 @@
       "image_digest": "sha256:26a87ad6d6062d289cc912d2f6ca162fba80410c1e8f116f7bf5038c8363db05",
       "image_arch": "linux/amd64",
       "engine": "Perence a2c1e654cbb68da42ed0721670a873b5ea37ed44 (PcificLtd/perence) + patches/h100-nvl 0001 (accept H100 NVL) + 0002 (--served-name alias override)",
-      "cuda": "13.0.2 (builder: nvidia/cuda devel; runtime: nvidia/cuda runtime, dynamic cuBLAS — the Thor/sm110 static+nvprune layout is Hopper-irrelevant and NOT adopted)",
+      "cuda": "13.0.2 (builder: nvidia/cuda devel; runtime: nvidia/cuda runtime, dynamic cuBLAS \u2014 the Thor/sm110 static+nvprune layout is Hopper-irrelevant and NOT adopted)",
       "released": "2026-12-31",
       "candidate": false,
       "github_release": "https://github.com/xcesco/efestoai-h100-qwen4/releases/tag/1.0.0",
@@ -71,8 +85,8 @@
       "image_tag": "1.0.1",
       "image_digest": "sha256:cf019a6c869646b275e3193d6a78ab3e2151b27c7b0cb7d528a209d3896c9176",
       "image_arch": "linux/amd64",
-      "engine": "Perence a2c1e654cbb68da42ed0721670a873b5ea37ed44 (PcificLtd/perence) + patches/h100-nvl 0001 (accept H100 NVL) + 0002 (--served-name alias override) — engine binary identical to 1.0.0 (14,001,920 bytes; 66 differ: .note.gnu.build-id + cubin source-file-table mtimes from patch application; same sources, toolchain and flags)",
-      "cuda": "13.0.2 (builder: nvidia/cuda devel; runtime: nvidia/cuda runtime, dynamic cuBLAS — the Thor/sm110 static+nvprune layout is Hopper-irrelevant and NOT adopted)",
+      "engine": "Perence a2c1e654cbb68da42ed0721670a873b5ea37ed44 (PcificLtd/perence) + patches/h100-nvl 0001 (accept H100 NVL) + 0002 (--served-name alias override) \u2014 engine binary identical to 1.0.0 (14,001,920 bytes; 66 differ: .note.gnu.build-id + cubin source-file-table mtimes from patch application; same sources, toolchain and flags)",
+      "cuda": "13.0.2 (builder: nvidia/cuda devel; runtime: nvidia/cuda runtime, dynamic cuBLAS \u2014 the Thor/sm110 static+nvprune layout is Hopper-irrelevant and NOT adopted)",
       "released": "2027-01-01",
       "candidate": false,
       "github_release": "https://github.com/xcesco/efestoai-h100-qwen4/releases/tag/1.0.1",
@@ -117,7 +131,7 @@
     "unit": "tokens",
     "page": 256,
     "limit": 1048576,
-    "semantics": "--capacity N is the TOTAL paged-KV pool (capacity/PAGE pages, shared by all slots — engine cache.rs Pool::reserve; Hopper adds a 64-page speculative tail when capacity==LIMIT and slots>1) AND the per-request context limit (max_seq_len). Fair-share per slot with all slots busy = N/slots. Validation: 1..=256 slots; capacity a multiple of 256 in [slots*256, 1048576].",
+    "semantics": "--capacity N is the TOTAL paged-KV pool (capacity/PAGE pages, shared by all slots \u2014 engine cache.rs Pool::reserve; Hopper adds a 64-page speculative tail when capacity==LIMIT and slots>1) AND the per-request context limit (max_seq_len). Fair-share per slot with all slots busy = N/slots. Validation: 1..=256 slots; capacity a multiple of 256 in [slots*256, 1048576].",
     "measured_vram_gib": {
       "weights": 36.03,
       "kv_cache_slots4_capacity1048576_fp8": 10.33,
@@ -142,5 +156,6 @@
       "4": 46.99,
       "8": 47.01
     }
-  }
+  },
+  "legacy_compose_sha256": "6cb0a308508173bcc0c19932e163f096397569d25a1c52184c0c99d667db3cae"
 }
