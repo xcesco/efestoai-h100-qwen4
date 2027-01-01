@@ -52,7 +52,7 @@ services:
     tmpfs:
       # mode=1777: the container runs as the installer uid:gid (never
       # root). Docker's bare tmpfs is root:root mode=755, so every
-      # writing child (openssl cert in /tls, nginx pid+temp in /tmp,
+      # writing child (nginx pid+temp in /tmp,
       # engine events, probe/feed log, hub runs, live.json) would fail
       # to write and the supervisor would crash-loop.
       - /tmp:mode=1777
@@ -60,7 +60,6 @@ services:
       - /feed:mode=1777
       - /runs:mode=1777
       - /web/efesto:mode=1777
-      - /tls:mode=1777
     ports:
       # host bind : host port : container-internal gateway port (8000).
       - "${EFESTOAI_BIND:-0.0.0.0}:${EFESTOAI_PORT:-8000}:8000"
@@ -73,6 +72,8 @@ services:
     environment:
       # API key file the gateway (auth.py) reads; hot-reloaded on rotation.
       TOKEN_FILE: /run/secrets/api-key
+      EFESTOAI_PROTOCOL: ${EFESTOAI_PROTOCOL:-http}
+      EFESTOAI_PROXY_HTTPS: ${EFESTOAI_PROXY_HTTPS:-0}
       # Served model name: "qwen4" in every API surface (§6 default).
       EFESTOAI_MODEL_ALIAS: ${EFESTOAI_MODEL_ALIAS:-qwen4}
       # Checkpoint paths inside the container (models mount layout:
@@ -101,7 +102,7 @@ services:
       # passthrough to the engine). Answers only after weights load +
       # graph capture -> readiness signal. start_period covers the cold
       # load (measured; installer default 900s until tightened).
-      test: ["CMD-SHELL", "curl -kfS https://127.0.0.1:8000/health || exit 1"]
+      test: ["CMD", "gateway-transport", "health"]
       interval: ${EFESTOAI_HEALTH_INTERVAL:-60s}
       timeout: ${EFESTOAI_HEALTH_TIMEOUT:-10s}
       retries: ${EFESTOAI_HEALTH_RETRIES:-5}

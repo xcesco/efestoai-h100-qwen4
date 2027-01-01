@@ -1,0 +1,23 @@
+name: Gateway transport (no GPU)
+on:
+  pull_request:
+    paths:
+      - "scripts/gateway/**"
+      - "tests/gateway/**"
+      - ".github/workflows/gateway-transport.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Install nginx for loopback integration
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nginx openssl
+          sudo systemctl stop nginx || true
+          command -v nginx
+      - name: Test HTTP, HTTPS, authentication and reload
+        run: python3 -m unittest discover -s tests/gateway -v
