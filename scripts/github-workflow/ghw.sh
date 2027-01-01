@@ -24,13 +24,13 @@ mkdir -p "$STATE_DIR" "$LOCKROOT"
 # ---------------------------------------------------------------------------
 LABEL_COLOR=(ai:planned=8957E5 ai:ready=0075CA ai:in-progress=D29922 ai:completed=2DA44E ai:verified=006B36 ai:blocked=D73A4A ai:rework=E99695)
 LABEL_DESC=(
-  "ai:planned=Pianificata, in attesa di approvazione"
-  "ai:ready=Autorizzata per l'esecuzione"
-  "ai:in-progress=In esecuzione"
-  "ai:completed=Implementazione completata"
-  "ai:verified=Verifica indipendente superata"
-  "ai:blocked=Attività bloccata"
-  "ai:rework=Attività da correggere"
+  "ai:planned=Activity planned by AI, awaiting approval"
+  "ai:ready=Activity approved and ready for execution"
+  "ai:in-progress=Activity currently being executed by an AI agent"
+  "ai:completed=Activity implementation completed, awaiting verification"
+  "ai:verified=Activity independently verified"
+  "ai:blocked=Activity blocked by an issue or dependency"
+  "ai:rework=Activity requiring corrections after failed verification"
 )
 
 REASON=""
@@ -515,23 +515,54 @@ cmd_subtasks() {
 }
 
 cmd_labels_init() {
-  local created=0 fixed=0 ok=0 pair name color desc d cur existing
-  existing=$("$GHW" label list --json name,color 2>/dev/null) || { echo "labels-init: GitHub non raggiungibile (label list)"; return 2; }
+  local repo="" created=0 fixed=0 ok=0 pair name color desc d cur existing
+  if [ "$#" -gt 0 ]; then
+    if [ "$#" -ne 2 ] || [ "$1" != "--repo" ]; then
+      echo "uso: ghw.sh labels-init [--repo owner/name]" >&2; return 2
+    fi
+    repo="$2"
+  else
+    repo=$(repo_slug) || { echo "labels-init: repository non determinabile ($REASON)" >&2; return 2; }
+  fi
+  if [[ ! "$repo" =~ ^[[:alnum:]_.-]+/[[:alnum:]_.-]+$ ]]; then
+    echo "labels-init: repository non valido (atteso owner/name)" >&2; return 2
+  fi
+  echo "labels-init: repository=$repo"
+  existing=$("$GHW" label list --repo "$repo" --limit 1000 --json name,color,description) || {
+    echo "labels-init: fallita lettura label per $repo" >&2; return 2;
+  }
   for pair in "${LABEL_COLOR[@]}"; do
     name="${pair%%=*}"; color="${pair#*=}"
     desc=""
     for d in "${LABEL_DESC[@]}"; do
       if [ "${d%%=*}" = "$name" ]; then desc="${d#*=}"; fi
     done
-    cur=$(jq -r --arg n "$name" '.[] | select(.name==$n) | .color' <<<"$existing" | head -1)
+    cur=$(jq -r --arg n "$name" '.[] | select(.name==$n) | .color' <<<"$existing") || return 2
     if [ -z "$cur" ]; then
-      if "$GHW" label create "$name" --color "$color" --description "$desc" >/dev/null 2>&1; then created=$((created+1)); fi
-    elif [ "${cur^^}" != "$color" ]; then
-      if "$GHW" label edit "$name" --color "$color" >/dev/null 2>&1; then fixed=$((fixed+1)); fi
+      "$GHW" label create "$name" --repo "$repo" --color "$color" --description "$desc" || {
+        echo "labels-init: creazione fallita ($name, $repo)" >&2; return 2;
+      }
+      created=$((created+1))
+    elif ! jq -e --arg n "$name" --arg c "$color" --arg d "$desc"       'any(.[]; .name==$n and (.color|ascii_upcase)==$c and .description==$d)' <<<"$existing" >/dev/null; then
+      "$GHW" label edit "$name" --repo "$repo" --color "$color" --description "$desc" || {
+        echo "labels-init: aggiornamento fallito ($name, $repo)" >&2; return 2;
+      }
+      fixed=$((fixed+1))
     else
       ok=$((ok+1))
     fi
-    existing=$("$GHW" label list --json name,color 2>/dev/null) || true
+  done
+  existing=$("$GHW" label list --repo "$repo" --limit 1000 --json name,color,description) || {
+    echo "labels-init: rilettura finale fallita ($repo)" >&2; return 2;
+  }
+  for pair in "${LABEL_COLOR[@]}"; do
+    name="${pair%%=*}"; color="${pair#*=}"
+    for d in "${LABEL_DESC[@]}"; do
+      if [ "${d%%=*}" = "$name" ]; then desc="${d#*=}"; break; fi
+    done
+    jq -e --arg n "$name" --arg c "$color" --arg d "$desc"       'any(.[]; .name==$n and (.color|ascii_upcase)==$c and .description==$d)' <<<"$existing" >/dev/null || {
+      echo "labels-init: verifica finale fallita ($name, $repo)" >&2; return 2;
+    }
   done
   echo "labels-init: create=$created colore-allineato=$fixed già-ok=$ok (le issue non vengono toccate)"
 }
@@ -603,7 +634,7 @@ ghw.sh — GitHub Agentic Workflow
 
   ghw.sh help                     questo aiuto
   ghw.sh repo                     slug del repository corrente (owner/repo)
-  ghw.sh labels-init              crea/allinea le 7 label ai:* (idempotente; non tocca le issue)
+  ghw.sh labels-init [--repo owner/name]  crea/allinea le 7 label ai:* (idempotente; non tocca le issue)
   ghw.sh issue <n>                stato completo di una issue (stato, label, dipendenze)
   ghw.sh status                   panorama di tutte le issue
   ghw.sh deps <n>                 dipendenze dichiarate + soddisfatte
@@ -631,7 +662,7 @@ cmd="${1:-help}"; shift || true
 case "$cmd" in
   help|-h|--help) usage ;;
   repo) repo_slug || { echo "repo: $REASON" >&2; exit 2; } ;;
-  labels-init) cmd_labels_init ;;
+  labels-init) cmd_labels_init "$@" ;;
   issue) cmd_issue "$@" ;;
   status) cmd_status ;;
   deps) cmd_deps "$@" ;;

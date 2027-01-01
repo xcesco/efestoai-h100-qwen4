@@ -299,13 +299,28 @@ case19_labels_init() {
   # stato base: ai:rework col colore sbagliato (D29922), ai:verified mancante
   out=$(run labels-init 2>&1); rc=$?
   chk "labels-init rc" 0 "$rc"
-  has "riepilogo" "create=1" "$out"; has "riepilogo" "colore-allineato=1" "$out"; has "riepilogo" "già-ok=5" "$out"
+  has "riepilogo" "create=1" "$out"; has "riepilogo" "colore-allineato=6" "$out"; has "riepilogo" "già-ok=0" "$out"
   eq "ai:verified creata" "006B36" "$(color_of ai:verified)"
   eq "ai:rework allineata" "E99695" "$(color_of ai:rework)"
   eq "label estranea intatta" "d73a4a" "$(color_of bug)"
   out=$(run labels-init 2>&1); rc=$?
   chk "seconda run rc" 0 "$rc"
   has "idempotente" "create=0" "$out"; has "idempotente" "colore-allineato=0" "$out"; has "idempotente" "già-ok=7" "$out"
+}
+
+case20_labels_init_failures() {
+  echo "case 20 — labels-init: explicit target and fail-closed"
+  setup
+  echo label-create > "$D/fail"
+  out=$(run labels-init --repo acme/mock-repo 2>&1); rc=$?
+  chk "create denied" 2 "$rc"; has "diagnostic" "creazione fallita" "$out"
+  setup
+  echo label-reread > "$D/fail"
+  out=$(run labels-init --repo acme/mock-repo 2>&1); rc=$?
+  chk "reread denied" 2 "$rc"; has "diagnostic" "rilettura finale fallita" "$out"
+  setup
+  out=$(run labels-init --repo wrong/repo 2>&1); rc=$?
+  chk "wrong repo denied" 2 "$rc"; has "diagnostic" "repository errato" "$out"
 }
 
 # ---------------------------------------------------------------------------
@@ -328,6 +343,7 @@ case16_concorrenza
 case17_dipendenze_tnn
 case18_epic_completa
 case19_labels_init
+case20_labels_init_failures
 
 echo
 echo "=============================================="

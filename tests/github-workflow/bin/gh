@@ -74,15 +74,24 @@ issue)
   esac
   ;;
 label)
+  # Require explicit target for every label request, as the real CLI supports.
+  args=("$@"); target=""
+  for ((i=0; i<${#args[@]}-1; i++)); do
+    if [ "${args[i]}" = "--repo" ]; then target="${args[i+1]}"; fi
+  done
+  [ "$target" = "$(jq -r .repo "$ST")" ] || { echo "mock-gh: repository errato" >&2; exit 1; }
   sub="${1:-}"; shift || true
   case "$sub" in
   list)
     _fail_if label
+    if [ -f "$D/label-list-seen" ]; then _fail_if label-reread; fi
+    touch "$D/label-list-seen"
     jq '.labels' "$ST"
     ;;
   create)
     name="${1:?mock-gh: label create richiede il nome}"; shift || true
     _fail_if label
+    _fail_if label-create
     color=""; desc=""
     while [ $# -gt 0 ]; do case "$1" in
       --color) color="$2"; shift 2 ;;
@@ -95,14 +104,15 @@ label)
   edit)
     _fail_if label
     name="${1:?mock-gh: label edit richiede il nome}"; shift || true
-    color=""
+    color=""; desc=""
     while [ $# -gt 0 ]; do case "$1" in
       --color) color="$2"; shift 2 ;;
-      --name|--description) shift 2 ;;
+      --description) desc="$2"; shift 2 ;;
+      --name) shift 2 ;;
       *) shift ;;
     esac; done
-    jq --arg n "$name" --arg c "$color" \
-      '(.labels[] | select(.name==$n) | .color) = $c' "$ST" > "$D/.state.tmp" && mv "$D/.state.tmp" "$ST"
+    jq --arg n "$name" --arg c "$color" --arg d "$desc" \
+      '(.labels[] | select(.name==$n)) |= (.color=$c | .description=$d)' "$ST" > "$D/.state.tmp" && mv "$D/.state.tmp" "$ST"
     ;;
   *) echo "mock-gh: label $sub non supportato" >&2; exit 1 ;;
   esac
