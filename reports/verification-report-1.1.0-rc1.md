@@ -363,6 +363,13 @@ release sono completati. La candidata verificata (`dev-1`, digest locale
 condividono gli stessi layer; differiscono solo i label OCI
 (versione/revisione/data).
 
+**Decisione operativa post-pubblicazione (utente, 12:42):** la trial
+install passa a **HTTP** con `--reconfigure --http` — reload nginx
+soltanto (PID engine 782726 e StartedAt 12:32:32 invariati); certificati
+inattivi su disco in `secrets/tls/`; riattivazione con
+`--reconfigure --https`. Log: `reconfig-http-post-release` (stesso
+comportamento di §5.5).
+
 ## Appendice — comandi principali riproducibili
 
 ```bash
