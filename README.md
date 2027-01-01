@@ -28,7 +28,7 @@ exclusively. The installer refuses any other host.
 
 [Quick install](#quick-install) · [API and OpenCode](#api-and-opencode) ·
 [Build from source](#build-from-source) ·
-[Release 1.0.0](https://github.com/xcesco/efestoai-h100-qwen4/releases/tag/1.0.0)
+[Release 1.0.1](https://github.com/xcesco/efestoai-h100-qwen4/releases/tag/1.0.1)
 
 ## Performance on H100
 
@@ -81,7 +81,7 @@ downloaded separately from the Docker image and mounted read-only.
 
 | Resource | Footprint |
 |---|---:|
-| [Docker image](install-manifest.json) | pinned in the manifest (measured at release) |
+| [Docker image](install-manifest.json) | 0.64 GiB compressed / 0.91 GiB extracted (1.0.1, single layer; pinned in the manifest) |
 | [Model weights on disk](install-manifest.json) | 73.32 GiB |
 | GPU memory reserved (4 slots, 1M shared KV, FP8) | **47 GiB** (weights 36.03 + KV 10.33 + index 0.63) |
 | Host RAM | **48 GiB minimum** — the PLE n-gram table (38.15 GiB) is host-resident (mmap), not copied to VRAM |
@@ -314,7 +314,7 @@ in). Pinned revision, per-file sizes and sha256 are in
 
 ## Documentation
 
-- [Release 1.0.0 notes](reports/releases/) · [Release guide](docs/release.md)
+- [Release notes](reports/releases/) · [Release guide](docs/release.md)
 - [Architecture](docs/architecture.md) · [Configuration](docs/config.md) ·
   [Build from source](docs/build-from-source.md) ·
   [Checkpoint H8](docs/checkpoint-h8.md)
