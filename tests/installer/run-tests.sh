@@ -10,6 +10,7 @@
 #   5. parse_args — option capture + unknown-option rejection
 #   6. full --dry-run on a temp dir (EFESTOAI_PREFLIGHT_GPU=warn): plan ok
 #   7. port_conflict — own-container skip vs real listener conflict
+#   8. stdin execution — one-command installer entry point (curl | bash)
 #
 # Usage: ./tests/installer/run-tests.sh
 set -uo pipefail
@@ -137,6 +138,21 @@ grep -q "qwen.h8" "$out"              && ok "dry-run: checkpoint planned"  || ba
 grep -q "tokenizer/tiktoken.model" "$out" && ok "dry-run: tokenizer planned" || bad "dry-run: no tokenizer"
 grep -qE "token:" "$out"              && ok "dry-run: token plan printed"  || bad "dry-run: no token plan"
 grep -q "PRCH8F01\|magic" "$out" || true   # magic only verified on real download
+
+# --- stdin execution (the documented curl | bash entry point) ------------------
+# Feed the real installer over stdin without network or GPU side effects.
+out="$D/stdin-help.log"
+cat "$ROOT/install.sh" | bash -s -- --help > "$out" 2>&1
+rc=$?
+eq "stdin --help: rc 0" "0" "$rc"
+grep -q -- "--source-dir" "$out" && ok "stdin --help: usage printed" || bad "stdin --help: no usage"
+out="$D/stdin-dryrun.log"
+cat "$ROOT/install.sh" | EFESTOAI_PREFLIGHT_GPU=warn bash -s -- \
+    --dry-run -y --source-dir "$ROOT" --dir "$D/inst-stdin" --port 8124 > "$out" 2>&1
+rc=$?
+eq "stdin dry-run: rc 0" "0" "$rc"
+grep -q "dry-run plan" "$out" && ok "stdin dry-run: main ran" || bad "stdin dry-run: no plan"
+grep -q "models: plan ok" "$out" && ok "stdin dry-run: model plan printed" || bad "stdin dry-run: no model plan"
 
 # --- 7. port_conflict: own-container skip vs real conflict ------------------------
 # Regression: `docker port` prints "8000/tcp -> 0.0.0.0:PORT" — the old

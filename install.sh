@@ -1241,7 +1241,9 @@ main() {
     return 0
 }
 
-# Run main only when executed (sourced by the test suite: functions only).
-if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
+# Run main when executed as a file or from stdin (curl | bash).
+# Bash leaves BASH_SOURCE empty on stdin; use a nounset-safe expansion.
+# Sourcing the file (e.g. by tests) must still only define functions.
+if [ -z "${BASH_SOURCE[0]:-}" ] || [ "${BASH_SOURCE[0]:-}" = "$0" ]; then
     main "$@"
 fi
