@@ -286,8 +286,8 @@ locali e in situ passano (eccezione nota A1, chiave legacy, non
 regressione); la migrazione in situ 1.0.1→1.1.0-rc.1 preserva protocollo
 HTTPS, chiave, pesi e geometria 4×256K; il reconfigure è reload-only con
 certificato persistente; nessuna regressione misurabile vs 1.0.1/1.0.0
-(§5.6–5.7). Restano i gate di release ordinari (pubblicazione, pin digest,
-stable, note) — perimetro della fase di rilascio, non di questa verifica.
+(§5.6–5.7). I gate di release ordinari (pubblicazione, pin digest,
+stable, note) sono stati completati il 2027-01-01 — §11.
 
 Decisione finestra (utente, 2027-01-01): **trial install mantenuta sulla
 candidata 1.1.0-rc.1**; registry locale `localhost:5000` rimosso (immagine
@@ -309,6 +309,59 @@ possibile dalla directory `.installer-backup.*` finché non sovrascritta.
   (issuecomment-8279778198) e PR #7 (issuecomment-8279778589).
 - Log completi: repo `reports/evidence/verify-1.1.0-rc1/` (copie dei log
   laptop + output host H100) e `benchmarks/results/verify-1.1.0-rc.1/`.
+
+## 11. Aggiornamento — pubblicazione 1.1.0 (2027-01-01, post-verifica)
+
+Autorizzazione esplicita utente («procedi a publish»). Sequenza eseguita:
+
+1. **Merge PR** (merge commit, SHA verificati preservati in storia):
+   PR #6 → `849e8ad`, PR #7 → `90ddd1e` (PR #7 era draft → portata ready).
+2. **Immagine release**: build su H100 dal clone aggiornato a `90ddd1e`
+   (`make build IMAGE_VERSION=1.1.0`, BUILD_SHA `90ddd1e…`,
+   TARGET_CPU `x86-64-v3`) → IMAGE ID `860cfb0706d9`, 979.784.235 byte
+   estratti (0,91 GiB); binario engine **identico byte-identico** alla
+   build dev-1 di verifica; vs build immagine 1.0.1: 66 byte differiti
+   (`.note.gnu.build-id` + mtime tabella cubin; stessi sorgenti,
+   toolchain, flag — 14.001.920 byte).
+3. **Push Docker Hub**: `1.1.0` + `latest` (precedente 1.0.1) → digest
+   remoto **`sha256:fc94e9e81c81a6a3906c1bd63256b12dd21cff2fdca16af78e6788c4cbd3e777`**
+   (manifesto v2 single-arch, 1 layer; 687.061.816 byte compressi =
+   0,64 GiB). Tag Hub finali: `1.0.0`, `1.0.1`, `1.1.0`, `latest`.
+4. **Re-pin (stesso commit `1ec2107`)**: voce manifest `1.1.0`
+   (digest remoto, `gateway_transport_version: 1`, engine/cuda/models
+   copiati, disk 0,64/0,91 GiB, `min_free` 85) + `stable: 1.1.0` +
+   `MANIFEST_SHA256=0953399e…` e `SCRIPT_VERSION=1.1.0` in `install.sh`
+   + default `IMAGE_VERSION=1.1.0` nel Makefile; `verify-pins` 10/10;
+   gate `make test-installer` 36/0 e `make test-ci` 6/0. Release
+   precedenti non marcate transport-capable.
+5. **Refs + docs (`eeb2900`)**: README EN/IT (HTTP default ora stabile,
+   sezione transport rilasciata, link release, dimensioni immagine),
+   `.env.example`/`engine-defaults`/fixture check-installer → 1.1.0,
+   conteggio check in `docs/release.md` (31→36), benchmark-history
+   IT+EN (campagna `verify-1.1.0-rc.1`).
+6. **Note di release (`c6de051`)**: `release-notes-1.1.0.md` (IT, esito
+   verificato per issue #1–#5), `github-release-body-1.1.0.md` (EN/IT),
+   `dockerhub-description-1.1.0.md` (EN); note Unreleased consumate.
+7. **Tag + release**: tag annotato `1.1.0` su `c6de051`, push
+   `origin master 1.1.0`; GitHub release
+   <https://github.com/xcesco/efestoai-h100-qwen4/releases/tag/1.1.0>
+   (body EN/IT); descrizione Hub aggiornata via API (JWT): short
+   97 byte + full_description 10.861 byte, verificata in rilettura.
+8. **Install refresh (trial install H100)**: `curl … master/install.sh |
+   bash -s -- --update --dir …` → stato `release=1.1.0`, immagine
+   `xcesco/efestoai-h100-qwen4@sha256:fc94e9e8…` («present locally»),
+   pesi riutilizzati (sha-cache ×3, nessun download), chiave preservata,
+   **protocol=https preservato**, container **Recreated** (seconda
+   ricreazione della finestra: PID engine 761667→782726, StartedAt
+   12:32:32Z), health `healthy`, smoke ok, chat «REFRESH OK». Tag
+   `localhost:5000/…:dev-1` rimosso (immagine `d13fa889` resta nello
+   store come tag dev-1). Log: `refresh-110.log` (evidenze H100).
+
+La verifica indipendente (§1–§10) resta invariata: **GO**; i gate di
+release sono completati. La candidata verificata (`dev-1`, digest locale
+`3484f374…`) e l'immagine pubblicata (`1.1.0`, digest `fc94e9e8…`)
+condividono gli stessi layer; differiscono solo i label OCI
+(versione/revisione/data).
 
 ## Appendice — comandi principali riproducibili
 
