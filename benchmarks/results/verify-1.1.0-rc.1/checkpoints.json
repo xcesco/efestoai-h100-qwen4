@@ -1,0 +1,19 @@
+{
+ "protocol_hash": "7240e4b4d466b203",
+ "updated_utc": "2027-01-01T11:21:40+00:00",
+ "completed": [
+  "__init__",
+  "throughput:-:1:rep0",
+  "throughput:-:1:rep1",
+  "throughput:-:1:rep2",
+  "throughput:-:2:rep0",
+  "throughput:-:2:rep1",
+  "throughput:-:2:rep2",
+  "throughput:-:4:rep0",
+  "throughput:-:4:rep1",
+  "throughput:-:4:rep2",
+  "throughput:-:8:rep0",
+  "throughput:-:8:rep1",
+  "throughput:-:8:rep2"
+ ]
+}
