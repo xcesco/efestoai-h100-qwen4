@@ -102,6 +102,24 @@ if [[ "$*" == *'-w '* ]]; then printf 401; else echo '{"data":[{"id":"qwen4"}]}'
         self.assertEqual(self.protocol.read_text(), "https\n")
         self.assertFalse((self.root / "calls").exists())
 
+    def test_custom_certificate_import_preserves_originals(self):
+        cert, key = self.root / "custom.crt", self.root / "custom.key"
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+                        "-days", "2", "-subj", "/CN=h100.example.test",
+                        "-addext", "subjectAltName=DNS:h100.example.test",
+                        "-keyout", str(key), "-out", str(cert)],
+                       check=True, capture_output=True)
+        old_cert, old_key = cert.read_bytes(), key.read_bytes()
+        r = self.run_installer("--reconfigure", "--https", "--tls-cert", str(cert),
+                               "--tls-key", str(key))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual((self.secrets / "tls/server.crt").read_bytes(), old_cert)
+        self.assertEqual((self.secrets / "tls/server.key").read_bytes(), old_key)
+        self.assertEqual(cert.read_bytes(), old_cert)
+        self.assertEqual(key.read_bytes(), old_key)
+        self.assertEqual((self.secrets / "tls/server.key").stat().st_mode & 0o777, 0o600)
+        self.assertIn("gateway-transport reload", (self.root / "calls").read_text())
+
     def test_invalid_custom_pair_leaves_files_untouched(self):
         cert = self.root / "invalid.pem"
         cert.write_text("not a certificate")

@@ -18,7 +18,9 @@ validato è documentato in [`configs/engine-defaults.yaml`](../configs/engine-de
 | `EFESTOAI_CONTAINER_NAME` | `efestoai-qwen4` | nome container |
 | `EFESTOAI_IMAGE` | `xcesco/efestoai-h100-qwen4:1.0.0` | immagine; l'installer pinna `:<version>@sha256:<digest>` |
 | `EFESTOAI_BIND` | `0.0.0.0` | bind host del gateway (`127.0.0.1` = solo locale) |
-| `EFESTOAI_PORT` | `8000` | porta host (TLS) |
+| `EFESTOAI_PORT` | `8000` | porta host (HTTP/HTTPS) |
+| `EFESTOAI_PROTOCOL` | `http` | protocollo gateway (immagine compatibile; 1.0.1 resta HTTPS) |
+| `EFESTOAI_PROXY_HTTPS` | `0` | impostare a 1 solo dietro reverse proxy TLS fidato e isolato |
 | `EFESTOAI_MODELS_DIR` | `./models` | directory pesi host → `/models:ro` |
 | `EFESTOAI_SECRETS_DIR` | `./secrets` | directory segreti host → `/run/secrets:ro` |
 | `EFESTOAI_RESTART_POLICY` | `unless-stopped` | restart policy |
@@ -85,7 +87,7 @@ Invocazione effettiva (da `engine.sh`, verbatim dallo stack unificato):
 
 ## Healthcheck e readiness
 
-`curl -kfS https://127.0.0.1:8000/health` (dentro il container): il
+`gateway-transport health` (dentro il container; 1.0.1 usa la probe HTTPS): il
 motore bindinga `:18000` solo dopo caricamento pesi + graph capture,
 quindi `/health` (passthrough nginx non autenticato) è il segnale di
 readiness dell'intero servizio. `start_period` default 900s copre il cold
@@ -96,8 +98,34 @@ misurato → `benchmarks/results/`).
 
 | Porto | Chi lo binds | Pubblicata |
 |---|---|---|
-| 8000 (TLS) | nginx (gateway) | **sì** (`EFESTOAI_BIND:EFESTOAI_PORT`) |
+| 8000 (HTTP/HTTPS) | nginx (gateway) | **sì** (`EFESTOAI_BIND:EFESTOAI_PORT`) |
 | 18000 | perence-h100 | no (loopback container) |
 | 9100 | auth.py | no |
 | 7777 | perence-hub | no |
 | 7788 | perence-probe | no |
+
+## Trasporto del gateway (immagine compatibile, non ancora pubblicata)
+
+L'installer memorizza il protocollo in `secrets/gateway-protocol`, letto
+anche a ogni avvio del container; `EFESTOAI_PROTOCOL` è il default
+quando il file non esiste. Usare `--reconfigure --http` o
+`--reconfigure --https` per modificare una installazione compatibile.
+Il certificato e la chiave PEM persistono in `secrets/tls/` (0600);
+`--tls-cert` e `--tls-key` importano una coppia propria. Il certificato
+deve essere valido e corrispondere alla chiave; il client deve inoltre
+verificare la catena e il nome DNS/IP. Per un nuovo certificato
+self-signed, specificare `--tls-hostname` con il nome del server.
+Non usare HTTP su reti non fidate: token, prompt e risposte sono in chiaro.
+
+Dietro un reverse proxy che termina TLS, configurare il gateway HTTP con
+bind loopback o rete privata esclusivamente accessibile al proxy e
+`EFESTOAI_PROXY_HTTPS=1` nel .env, quindi ricreare il container per
+applicare la variabile. Il proxy deve inoltrare /v1, /ui e /health,
+preservare Authorization e supportare SSE e WebSocket. La variabile
+abilita cookie Secure; non usare questo modo per accesso HTTP diretto.
+Il gateway non si fida di header di forwarding arbitrari del client.
+
+Per la prima migrazione da 1.0.1 utilizzare `--update --http` dopo la
+pubblicazione dell'immagine compatibile; richiede una ricreazione del
+container. Le successive riconfigurazioni del solo trasporto ricaricano
+nginx senza ricreare il container. Le sessioni UI HTTP/HTTPS sono separate.

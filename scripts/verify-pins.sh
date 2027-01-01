@@ -91,6 +91,10 @@ else
     bad "compose_sha256 mismatch: pinned=$pinned_compose actual=$compose_sum"
 fi
 
+legacy_sum="$(sha_of deploy/docker-compose.legacy.yml)"
+pinned_legacy="$(trim "$(sed -n 's/"legacy_compose_sha256": "\([^"]*\)"/\1/p' install-manifest.json | head -1)")"
+[ "$legacy_sum" = "$pinned_legacy" ] && ok "legacy_compose_sha256 pin" || bad "legacy_compose_sha256 mismatch"
+
 # --- 5. image digest ------------------------------------------------------------
 digest="$(trim "$(sed -n 's/"image_digest": "\([^"]*\)"/\1/p' install-manifest.json | head -1)")"
 case "$digest" in

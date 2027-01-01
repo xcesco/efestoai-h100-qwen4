@@ -6,6 +6,8 @@ Docker, un container, un processo supervisore. Questo documento descrive
 l'architettura a runtime; la guida pratica è in [config.md](config.md) e la
 procedura di build in [build-from-source.md](build-from-source.md).
 
+> Architettura del prossimo gateway compatibile; la release 1.0.1 mantiene TLS temporaneo.
+
 ## Panoramica
 
 ```
@@ -15,7 +17,7 @@ host
  │    │
  │    ├── container-entrypoint.sh   supervisore (wait -n: il primo figlio
  │    │                             che esce abbatte gli altri)
- │    ├── nginx :8000 (TLS)         gateway pubblico — UNICO porto EXPOSE
+ │    ├── nginx :8000 (HTTP/HTTPS)         gateway pubblico — UNICO porto EXPOSE
  │    │    ├── /health              passthrough non autenticato (liveness)
  │    │    ├── /v1/*  auth_request → auth.py :9100 → engine :18000
  │    │    └── /ui/*  auth_request → auth.py :9100 → hub :7777
@@ -36,8 +38,8 @@ host
  │
  └── mount:
      ├── <models-dir>  → /models       :ro  (qwen.h8 + tokenizer/)
-     ├── <secrets-dir> → /run/secrets  :ro  (api-key 0600)
-     └── tmpfs: /tmp /events /feed /runs /web/efesto /tls
+     ├── <secrets-dir> → /run/secrets  :ro  (api-key, gateway-protocol, tls/)
+     └── tmpfs: /tmp /events /feed /runs /web/efesto
 ```
 
 È la stessa topologia dello **stack unificato** H100 (5 container:
@@ -49,8 +51,8 @@ stessa gerarchia di rete (tutto su loopback interno tranne il gateway
 
 ## Flusso dei dati
 
-1. **Client → nginx :8000** (TLS self-signed, generato a ogni avvio in
-   `/tls`): `auth_request` verso auth.py; solo `/health` passa senza
+1. **Client → nginx :8000** (HTTP default, HTTPS opzionale con
+   certificato persistente): `auth_request` verso auth.py; solo `/health` passa senza
    chiave.
 2. **auth.py** valida il Bearer token confrontandolo col contenuto di
    `TOKEN_FILE` (riletto a ogni modifica del file — la rotazione della
@@ -66,7 +68,7 @@ stessa gerarchia di rete (tutto su loopback interno tranne il gateway
    perence-probe (tail + NVML) → perence-hub → console `/ui/`;
    live.py scrive `/web/efesto/live.json` (pannello EfestoAI, node id
    letterale `h100-nvl` incorporato nel build del UI patch).
-5. **Healthcheck** Docker: `curl -kfS https://127.0.0.1:8000/health`
+5. **Healthcheck** Docker: `gateway-transport health`
    (60s interval, start_period 900s default): il motore bindinga :18000
    solo dopo caricamento pesi + graph capture → `/health` è il segnale di
    readiness dell'intero servizio.
@@ -78,9 +80,10 @@ stessa gerarchia di rete (tutto su loopback interno tranne il gateway
   crashato, …) fa terminate gli altri e il container esce →
   `restart: unless-stopped` ripristina l'intero servizio.
 - `init: true` (Compose) fa da reap dei zombie.
-- Il certificato TLS è rigenerato a ogni avvio (`/tls` è tmpfs): il
-  client di fiducia è il token API, non il certificato (browser: avviso
-  atteso; curl: `-k`).
+- Il certificato TLS è persistente in `/run/secrets/tls/`; il client
+  verifica la catena e il nome del certificato oltre al token API.
+  Il cambio HTTP/HTTPS ricarica nginx mediante `gateway-transport`;
+  la prima migrazione da 1.0.1 richiede una ricreazione.
 - La chiave API non arriva mai al motore, agli argv dei figli o a
   `docker inspect`: sta solo nel file 0600 montato `:ro` e nel fd di
   auth.py.
