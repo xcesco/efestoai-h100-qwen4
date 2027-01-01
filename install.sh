@@ -26,7 +26,7 @@
 # =============================================================================
 set -euo pipefail
 
-SCRIPT_VERSION="1.0.0"
+SCRIPT_VERSION="1.0.1"
 REPO="xcesco/efestoai-h100-qwen4"
 SOURCE_REF="${EFESTOAI_SOURCE_REF:-master}"
 RAW_BASE="${EFESTOAI_RAW_BASE:-https://raw.githubusercontent.com/$REPO/$SOURCE_REF}"
@@ -34,7 +34,7 @@ HF_BASE="${EFESTOAI_HF_BASE:-https://huggingface.co}"
 # Pinned checksum of install-manifest.json at $SOURCE_REF. Release checklist
 # (docs/release.md): regenerate the manifest, then update this constant in
 # install.sh in the SAME commit.
-MANIFEST_SHA256="3ce89fd51463255722959d77f8b3bbcb032ccf9e13ca5591de6ee1a834bb4fbf"
+MANIFEST_SHA256="91d571f4c92facc4c0c2b861833607c88ade639ef1ee08a04bb99b07d8dd9723"
 
 # --- defaults (the validated §6 preset) --------------------------------------
 DEF_DIR="./efestoai-h100-qwen4"
@@ -140,7 +140,7 @@ Modes:
 
 Release selection:
   --version V      Install/update to a specific manifest release (e.g.
-                   1.0.0). Fails clearly on unknown/incomplete releases.
+                   1.0.1). Fails clearly on unknown/incomplete releases.
                    Default: the manifest's stable release.
 
 Options (non-secret parameters; the token is NOT an option — see below):

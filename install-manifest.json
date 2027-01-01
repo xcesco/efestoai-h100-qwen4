@@ -2,9 +2,9 @@
   "schema_version": 1,
   "product": "efestoai-h100-qwen4",
   "description": "Versioned release manifest for the one-command installer/updater. Authoritative pins: stable release, linux/amd64 (H100-only) image digest, checkpoint revision, per-file sha256, prerequisites, KV geometry. The installer resolves the release from here (Docker Hub + Hugging Face coherence checked at generation time); --version selects an entry; an unknown/incomplete release fails explicitly.",
-  "generated_at": "2026-12-31",
-  "generator": "1.0.0 release campaign (manual: huggingface/manifest.json + Docker Hub push + docker manifest inspect)",
-  "stable": "1.0.0",
+  "generated_at": "2027-01-01",
+  "generator": "1.0.1 image-size release (manual: Docker Hub push + buildx imagetools inspect; 1.0.0 campaign: huggingface/manifest.json + docker manifest inspect)",
+  "stable": "1.0.1",
   "compose_file": "deploy/docker-compose.yml",
   "compose_sha256": "6cb0a308508173bcc0c19932e163f096397569d25a1c52184c0c99d667db3cae",
   "prerequisites": {
@@ -65,6 +65,52 @@
         "min_free_note": "weights 73.32 + image blob 1.57 + image extracted 2.46 + headroom 10 = 87.35 -> 88 GiB total (image sizes on the docker filesystem, weights on the models filesystem; install.sh checks weights+headroom=83 on the models filesystem)."
       },
       "notes": "First published release. Served model name 'qwen4' in every API surface (patch 0002). Validated baseline preset: slots 4, capacity 1048576 (shared KV pool; 262144 tokens/slot fair-share), KV fp8 E4M3, DFlash2 auto. Reference measurement: 1x NVIDIA H100 NVL 96 GB, driver 580.178.04."
+    },
+    "1.0.1": {
+      "image_repo": "xcesco/efestoai-h100-qwen4",
+      "image_tag": "1.0.1",
+      "image_digest": "sha256:cf019a6c869646b275e3193d6a78ab3e2151b27c7b0cb7d528a209d3896c9176",
+      "image_arch": "linux/amd64",
+      "engine": "Perence a2c1e654cbb68da42ed0721670a873b5ea37ed44 (PcificLtd/perence) + patches/h100-nvl 0001 (accept H100 NVL) + 0002 (--served-name alias override) — engine binary identical to 1.0.0 (14,001,920 bytes; 66 differ: .note.gnu.build-id + cubin source-file-table mtimes from patch application; same sources, toolchain and flags)",
+      "cuda": "13.0.2 (builder: nvidia/cuda devel; runtime: nvidia/cuda runtime, dynamic cuBLAS — the Thor/sm110 static+nvprune layout is Hopper-irrelevant and NOT adopted)",
+      "released": "2027-01-01",
+      "candidate": false,
+      "github_release": "https://github.com/xcesco/efestoai-h100-qwen4/releases/tag/1.0.1",
+      "image_note": "PUBLISHED on Docker Hub (xcesco namespace); image_digest is the remote manifest digest (buildx imagetools inspect, single-arch v2 manifest, ONE layer). The installer pulls repo@digest. Size pruning (option 1): the runtime stage keeps only libcudart/libcublas/libcublasLt (ldd-verified engine closure; nothing else in the image uses CUDA) and drops cuda-compat/include/bin/share; the publish stage (FROM scratch) ships one flattened layer. 0.64 GiB compressed / 0.91 GiB extracted (1.0.0: 1.57/2.46).",
+      "models": {
+        "Qwen4-35B-A3B-H8-FP8-DFlash2": {
+          "repo": "EfestoAI/Qwen4-35B-A3B-H8-FP8-DFlash2",
+          "revision": "7cd460fbdcea06aad6ab7e54583e5f2d721c9a97",
+          "role": "checkpoint",
+          "total_size_bytes": 78730118632,
+          "files": {
+            "qwen.h8": {
+              "size": 78725283840,
+              "sha256": "46f17c5aeabe6b15f25a3e13b814420a302073cac2a71a68c0d7083ca37951d9",
+              "note": "H8 native package (magic PRCH8F01): FP8 E4M3 target + BF16 residual + fp32 scales + PLE n-gram table + integrated DFlash2 drafter (81/81 tensors byte-identical to RadixArk/Qwen4-35B-A3B-Dflash2@162f0a55) + vision tower. h100-pack --verify (SHA-256 Merkle over 8 MiB blocks) passed at publication."
+            },
+            "tokenizer/tiktoken.model": {
+              "size": 4827458,
+              "sha256": "0962a705e31bbe4a227efd28017240ad97378a5aeb16ea0fa0b818048dda7315",
+              "origin": "Qwen/Qwen4-35B-A3B@c93e56b8"
+            },
+            "tokenizer/tokenizer_config.json": {
+              "size": 7334,
+              "sha256": "905ca410d792e6ac350c8b3047f49ea51ab5e9a2e83f054226a68cf458112d15",
+              "origin": "Qwen/Qwen4-35B-A3B@c93e56b8"
+            }
+          }
+        }
+      },
+      "disk": {
+        "weights_gib": 73.32,
+        "image_compressed_gib": 0.64,
+        "image_extracted_gib": 0.91,
+        "headroom_gib": 10,
+        "min_free_gib": 85,
+        "min_free_note": "weights 73.32 + image blob 0.64 + image extracted 0.91 + headroom 10 = 84.87 -> 85 GiB total (image sizes on the docker filesystem, weights on the models filesystem; install.sh checks weights+headroom=83 on the models filesystem)."
+      },
+      "notes": "Image-size release: same engine (binary identical to 1.0.0 apart from build-id/cubin-file-table mtimes), same validated baseline (slots 4, capacity 1048576 shared KV, KV fp8 E4M3, DFlash2 auto, vision on). Runtime-stage pruning of unused CUDA libraries + compat; single-layer publish stage. Reference measurement: 1x NVIDIA H100 NVL 96 GB, driver 580.178.04 (1.0.0 campaign; engine identical)."
     }
   },
   "kv_geometry": {

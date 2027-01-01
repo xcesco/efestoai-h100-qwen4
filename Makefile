@@ -31,7 +31,7 @@ doctor: ## Inventory platform and check prerequisites (read-only)
 build: ## Build the Docker image (pins verified first; OCI metadata from the checkout)
 	@./scripts/verify-pins.sh --allow-pending
 	docker build \
-		--build-arg IMAGE_VERSION="$(or $(IMAGE_VERSION),1.0.0)" \
+		--build-arg IMAGE_VERSION="$(or $(IMAGE_VERSION),1.0.1)" \
 		--build-arg BUILD_SHA="$$(git rev-parse HEAD 2>/dev/null || echo unknown)" \
 		--build-arg BUILD_DATE="$$(date -u +%FT%TZ)" \
 		--build-arg TARGET_CPU="$${TARGET_CPU:-x86-64-v3}" \
